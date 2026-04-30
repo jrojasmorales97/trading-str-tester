@@ -1,0 +1,55 @@
+# AGENTS.md
+
+## Proyecto
+
+- Nombre: Trading Strategy Tester
+- Objetivo: ejecutar backtests de estrategias de trading desde CLI.
+- Alcance V1: solo backtest, sin optimizacion automatica.
+
+## Arquitectura
+
+- `src/domain`: entidades y contratos de estrategia
+- `src/application`: puertos y casos de uso
+- `src/infrastructure`: adaptadores externos (Yahoo, estrategias concretas)
+- `src/interfaces`: CLI interactivo y por flags
+- `src/shared`: validacion y utilidades compartidas
+
+## Funcionalidades actuales
+
+- Backtest para `symbol`, `period`, `interval`, `strategy`
+- Estrategia `sma-crossover`
+- Proveedor de datos Yahoo Finance
+- Reporte de metricas base del backtest
+
+## Comandos clave
+
+### Modo interactivo (siempre funciona con npm run dev)
+- `npm run dev -- backtest`
+
+### Modo flags (usar npx tsx o node directamente para evitar que npm consuma los flags)
+- `npx tsx src/index.ts backtest --symbol BTC-USD --period 6mo --interval 1d --strategy sma-crossover --short-window 10 --long-window 30`
+- `node dist/index.js backtest --symbol BTC-USD --period 6mo --interval 1d --strategy sma-crossover --short-window 10 --long-window 30` (requiere `npm run build` previo)
+
+> **Nota**: `npm run dev -- backtest --flag value` no funciona de forma fiable porque npm v7+
+> consume los pares `--key value` como npm config antes de pasarlos al script.
+> Usar siempre `npx tsx` o `node dist/index.js` para el modo flags.
+
+### Otros
+- `npm run test`
+- `npm run test:coverage`
+- `npm run lint`
+
+## Extension segura
+
+- Agregar estrategias implementando `IStrategy`.
+- Agregar proveedores implementando `IMarketDataProvider`.
+- No acoplar CLI con infraestructura; usar caso de uso de aplicacion.
+- Mantener validaciones en capa shared/application.
+
+## Checklist para cambios de agentes IA
+
+1. Agregar/actualizar pruebas para el codigo nuevo en la misma fase.
+2. Mantener cobertura minima de fase (80% lineas en alcance de fase).
+3. Verificar que no haya regresion de cobertura global.
+4. Actualizar documentacion funcional en `docs/`.
+5. Actualizar este archivo si cambia la estructura o comandos.

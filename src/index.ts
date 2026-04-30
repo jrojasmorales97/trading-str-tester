@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+import { Command } from "commander";
+import { runBacktest } from "./interfaces/cli/commands/backtest.js";
+import { renderBanner, error } from "./interfaces/cli/ui/theme.js";
+
+const program = new Command();
+
+renderBanner();
+
+program
+  .name("trading-str-tester")
+  .description("CLI cyberpunk para backtesting de estrategias")
+  .version("0.1.0");
+
+program
+  .command("backtest")
+  .description("Ejecuta backtest para una estrategia")
+  .option("-s, --symbol <symbol>", "Simbolo. Ej: BTC-USD")
+  .option("-p, --period <period>", "Periodo. Ej: 6mo, 1y, 30d")
+  .option("-i, --interval <interval>", "Temporalidad. Ej: 1d, 1h, 30m, 15m")
+  .option("--strategy <strategy>", "Estrategia a ejecutar", "sma-crossover")
+  .option("--short-window <number>", "Ventana corta SMA", Number)
+  .option("--long-window <number>", "Ventana larga SMA", Number)
+  .action(async (options) => {
+    try {
+      await runBacktest(options);
+    } catch (err) {
+      if (err instanceof Error) {
+        console.error(error(`Error: ${err.message}`));
+        process.exitCode = 1;
+        return;
+      }
+
+      console.error(error("Error desconocido en backtest."));
+      process.exitCode = 1;
+    }
+  });
+
+program.parse();
