@@ -19,7 +19,7 @@
 - Backtest para `symbol`, `period`, `interval`, `strategy`
 - Estrategia `sma-crossover`
 - Proveedor de datos Yahoo Finance
-- Reporte de metricas base del backtest
+- Reporte CLI estructurado por bloques con metricas de riesgo, retorno, costes, consistencia y score de estrategia
 
 ## Comandos clave
 

@@ -22,13 +22,42 @@ export interface EquityPoint {
 }
 
 export interface BacktestMetrics {
+  // Capital
   initialCapital: number;
   finalCapital: number;
+  // Return
   totalReturnPct: number;
-  winRatePct: number;
+  cagrPct: number;
+  returnToDrawdown: number;
+  // Risk
   maxDrawdownPct: number;
-  profitFactor: number;
+  maxDrawdownDurationCandles: number;
+  volatilityPct: number;
+  sharpeRatio: number;
+  sortinoRatio: number;
+  varPct95: number;
+  // Trade summary
   totalTrades: number;
+  winningTrades: number;
+  losingTrades: number;
+  winRatePct: number;
+  avgWinPct: number;
+  avgLossPct: number;
+  bestTradePct: number;
+  worstTradePct: number;
+  // Edge
+  profitFactor: number;
+  expectancyPct: number;
+  payoffRatio: number;
+  kellyCriterionPct: number;
+  // Cost
+  commissionRatePct: number;
+  totalCommissionPct: number;
+  // Benchmark
+  buyAndHoldReturnPct: number;
+  // Robustness
+  maxConsecutiveWins: number;
+  maxConsecutiveLosses: number;
 }
 
 export interface BacktestResult {
