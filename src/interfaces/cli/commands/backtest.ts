@@ -2,9 +2,13 @@ import inquirer from "inquirer";
 import type { BacktestRequest } from "../../../domain/entities/Backtest.js";
 import { BacktestStrategyUseCase } from "../../../application/use-cases/BacktestStrategy.js";
 import type { IMarketDataProvider } from "../../../application/ports/IMarketDataProvider.js";
+import type { IStopLossStrategyFactory } from "../../../application/ports/IStopLossStrategyFactory.js";
 import type { IStrategyFactory } from "../../../application/ports/IStrategyFactory.js";
+import type { ITakeProfitStrategyFactory } from "../../../application/ports/ITakeProfitStrategyFactory.js";
 import { YahooMarketDataProvider } from "../../../infrastructure/data/YahooMarketDataProvider.js";
+import { StopLossStrategyFactory } from "../../../infrastructure/strategies/StopLossStrategyFactory.js";
 import { StrategyFactory } from "../../../infrastructure/strategies/StrategyFactory.js";
+import { TakeProfitStrategyFactory } from "../../../infrastructure/strategies/TakeProfitStrategyFactory.js";
 import { printBacktestReport } from "../ui/report.js";
 import { Spinner, dim, cyber, accent } from "../ui/theme.js";
 
@@ -15,11 +19,17 @@ export interface BacktestCliOptions {
   strategy?: string;
   shortWindow?: number;
   longWindow?: number;
+  stopLossStrategy?: string;
+  stopLossPercent?: number;
+  takeProfitStrategy?: string;
+  takeProfitPercent?: number;
 }
 
 export interface BacktestDependencies {
   marketDataProvider?: IMarketDataProvider;
   strategyFactory?: IStrategyFactory;
+  stopLossStrategyFactory?: IStopLossStrategyFactory;
+  takeProfitStrategyFactory?: ITakeProfitStrategyFactory;
 }
 
 export async function runBacktest(
@@ -35,7 +45,9 @@ export async function runBacktest(
 
   const useCase = new BacktestStrategyUseCase(
     dependencies.marketDataProvider ?? new YahooMarketDataProvider(),
-    dependencies.strategyFactory ?? new StrategyFactory()
+    dependencies.strategyFactory ?? new StrategyFactory(),
+    dependencies.stopLossStrategyFactory ?? new StopLossStrategyFactory(),
+    dependencies.takeProfitStrategyFactory ?? new TakeProfitStrategyFactory()
   );
 
   const spinner = new Spinner();
@@ -54,18 +66,35 @@ export async function runBacktest(
 function printEquivalentCommand(input: BacktestRequest): void {
   const params = input.strategyParams ?? {};
   const shortWindow = params["shortWindow"] ?? 10;
-  const longWindow  = params["longWindow"]  ?? 30;
-  const cmd =
-    `npx tsx src/index.ts backtest` +
-    ` --symbol ${input.symbol}` +
-    ` --period ${input.period}` +
-    ` --interval ${input.interval}` +
-    ` --strategy ${input.strategy}` +
-    ` --short-window ${shortWindow}` +
-    ` --long-window ${longWindow}`;
+  const longWindow = params["longWindow"] ?? 30;
+  const stopLossPercent = input.stopLossParams?.["percent"];
+  const takeProfitPercent = input.takeProfitParams?.["percent"];
+
+  const cmdParts = [
+    "npx tsx src/index.ts backtest",
+    `--symbol ${input.symbol}`,
+    `--period ${input.period}`,
+    `--interval ${input.interval}`,
+    `--strategy ${input.strategy}`,
+    `--short-window ${shortWindow}`,
+    `--long-window ${longWindow}`
+  ];
+
+  if (input.stopLossStrategy) {
+    cmdParts.push(`--stop-loss-strategy ${input.stopLossStrategy}`);
+  }
+  if (stopLossPercent !== undefined) {
+    cmdParts.push(`--stop-loss-percent ${stopLossPercent}`);
+  }
+  if (input.takeProfitStrategy) {
+    cmdParts.push(`--take-profit-strategy ${input.takeProfitStrategy}`);
+  }
+  if (takeProfitPercent !== undefined) {
+    cmdParts.push(`--take-profit-percent ${takeProfitPercent}`);
+  }
 
   console.log(`\n  ${dim("Equivalent command:")}`);
-  console.log(`  ${cyber("$")} ${accent(cmd)}\n`);
+  console.log(`  ${cyber("$")} ${accent(cmdParts.join(" "))}\n`);
 }
 
 const CUSTOM = "✏  Custom...";
@@ -131,16 +160,18 @@ async function selectOrNumber(opts: {
 
 async function resolveInput(options: BacktestCliOptions): Promise<BacktestRequest> {
   if (options.symbol && options.period && options.interval && options.strategy) {
-    return {
+    return buildRequest({
       symbol: options.symbol,
       period: options.period,
       interval: options.interval,
       strategy: options.strategy,
-      strategyParams: {
-        shortWindow: options.shortWindow ?? 10,
-        longWindow: options.longWindow ?? 30
-      }
-    };
+      shortWindow: options.shortWindow ?? 10,
+      longWindow: options.longWindow ?? 30,
+      stopLossStrategy: normalizeOptionalStrategy(options.stopLossStrategy),
+      stopLossPercent: options.stopLossPercent,
+      takeProfitStrategy: normalizeOptionalStrategy(options.takeProfitStrategy),
+      takeProfitPercent: options.takeProfitPercent
+    });
   }
 
   const symbol = await selectOrInput({
@@ -187,11 +218,97 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
     defaultValue: options.longWindow ?? 30
   });
 
-  return {
+  const stopLossStrategy = await selectOptionalStrategy({
+    message: "Stop loss",
+    defaultValue: options.stopLossStrategy
+  });
+  const stopLossPercent =
+    stopLossStrategy === "fixed-pct"
+      ? await selectOrNumber({
+          message: "Stop loss %",
+          choices: [1, 2, 3, 5],
+          defaultValue: options.stopLossPercent ?? 2
+        })
+      : undefined;
+
+  const takeProfitStrategy = await selectOptionalStrategy({
+    message: "Take profit",
+    defaultValue: options.takeProfitStrategy
+  });
+  const takeProfitPercent =
+    takeProfitStrategy === "fixed-pct"
+      ? await selectOrNumber({
+          message: "Take profit %",
+          choices: [2, 3, 5, 8, 10],
+          defaultValue: options.takeProfitPercent ?? 5
+        })
+      : undefined;
+
+  return buildRequest({
     symbol,
     period,
     interval,
     strategy,
-    strategyParams: { shortWindow, longWindow }
+    shortWindow,
+    longWindow,
+    stopLossStrategy,
+    stopLossPercent,
+    takeProfitStrategy,
+    takeProfitPercent
+  });
+}
+
+function normalizeOptionalStrategy(value?: string): "fixed-pct" | undefined {
+  return value === "fixed-pct" ? value : undefined;
+}
+
+async function selectOptionalStrategy(opts: {
+  message: string;
+  defaultValue?: string;
+}): Promise<"fixed-pct" | undefined> {
+  const { selected } = await inquirer.prompt<{ selected: string }>([
+    {
+      type: "list",
+      name: "selected",
+      message: opts.message,
+      choices: ["none", "fixed-pct"],
+      default: opts.defaultValue === "fixed-pct" ? "fixed-pct" : "none"
+    }
+  ]);
+
+  return selected === "fixed-pct" ? "fixed-pct" : undefined;
+}
+
+function buildRequest(input: {
+  symbol: string;
+  period: string;
+  interval: string;
+  strategy: string;
+  shortWindow: number;
+  longWindow: number;
+  stopLossStrategy?: "fixed-pct";
+  stopLossPercent?: number;
+  takeProfitStrategy?: "fixed-pct";
+  takeProfitPercent?: number;
+}): BacktestRequest {
+  return {
+    symbol: input.symbol,
+    period: input.period,
+    interval: input.interval,
+    strategy: input.strategy,
+    strategyParams: {
+      shortWindow: input.shortWindow,
+      longWindow: input.longWindow
+    },
+    stopLossStrategy: input.stopLossStrategy,
+    stopLossParams:
+      input.stopLossStrategy && input.stopLossPercent !== undefined
+        ? { percent: input.stopLossPercent }
+        : undefined,
+    takeProfitStrategy: input.takeProfitStrategy,
+    takeProfitParams:
+      input.takeProfitStrategy && input.takeProfitPercent !== undefined
+        ? { percent: input.takeProfitPercent }
+        : undefined
   };
 }

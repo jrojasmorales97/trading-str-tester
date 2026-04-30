@@ -40,7 +40,11 @@ describe("CLI backtest", () => {
         interval: "1d",
         strategy: "sma-crossover",
         shortWindow: 10,
-        longWindow: 30
+        longWindow: 30,
+        stopLossStrategy: "fixed-pct",
+        stopLossPercent: 2,
+        takeProfitStrategy: "fixed-pct",
+        takeProfitPercent: 5
       }, {
         marketDataProvider: fakeProvider,
         strategyFactory: fakeStrategyFactory

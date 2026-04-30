@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BacktestCalculator } from "../../../src/domain/services/BacktestCalculator.js";
 import type { Candle } from "../../../src/domain/entities/Candle.js";
+import { FixedPercentStopLossStrategy } from "../../../src/infrastructure/strategies/FixedPercentStopLossStrategy.js";
+import { FixedPercentTakeProfitStrategy } from "../../../src/infrastructure/strategies/FixedPercentTakeProfitStrategy.js";
 import type { StrategySignal } from "../../../src/domain/strategies/IStrategy.js";
 
 function candlesFrom(values: number[], startDayOffset = 0): Candle[] {
@@ -11,6 +13,17 @@ function candlesFrom(values: number[], startDayOffset = 0): Candle[] {
     low: v,
     close: v,
     volume: 100
+  }));
+}
+
+function customCandles(candles: Array<Partial<Candle> & { close: number }>): Candle[] {
+  return candles.map((candle, i) => ({
+    timestamp: new Date(2024, 0, i + 1),
+    open: candle.open ?? candle.close,
+    high: candle.high ?? candle.close,
+    low: candle.low ?? candle.close,
+    close: candle.close,
+    volume: candle.volume ?? 100
   }));
 }
 
@@ -46,6 +59,88 @@ describe("BacktestCalculator", () => {
 
     expect(result.trades).toHaveLength(1);
     expect(result.trades[0]?.exitPrice).toBe(120);
+    expect(result.trades[0]?.exitType).toBe("end-of-backtest");
+  });
+
+  describe("stop loss y take profit", () => {
+    it("cierra por stop loss antes que por senal de salida", () => {
+      const calculator = new BacktestCalculator(1000, 0);
+      const candles = customCandles([
+        { close: 100 },
+        { close: 100 },
+        { close: 99, low: 97.5, high: 101 },
+        { close: 120 }
+      ]);
+      const signals: StrategySignal[] = [
+        { index: 1, action: "buy" },
+        { index: 3, action: "sell" }
+      ];
+
+      const result = calculator.run(
+        candles,
+        signals,
+        new FixedPercentStopLossStrategy(2)
+      );
+
+      expect(result.trades).toHaveLength(1);
+      expect(result.trades[0]).toMatchObject({
+        exitPrice: 98,
+        exitType: "stop-loss"
+      });
+    });
+
+    it("cierra por take profit antes que por senal de salida", () => {
+      const calculator = new BacktestCalculator(1000, 0);
+      const candles = customCandles([
+        { close: 100 },
+        { close: 100 },
+        { close: 104, high: 105.5, low: 99 },
+        { close: 90 }
+      ]);
+      const signals: StrategySignal[] = [
+        { index: 1, action: "buy" },
+        { index: 3, action: "sell" }
+      ];
+
+      const result = calculator.run(
+        candles,
+        signals,
+        undefined,
+        new FixedPercentTakeProfitStrategy(5)
+      );
+
+      expect(result.trades).toHaveLength(1);
+      expect(result.trades[0]).toMatchObject({
+        exitPrice: 105,
+        exitType: "take-profit"
+      });
+    });
+
+    it("prioriza stop loss sobre take profit y sell signal en la misma vela", () => {
+      const calculator = new BacktestCalculator(1000, 0);
+      const candles = customCandles([
+        { close: 100 },
+        { close: 100 },
+        { close: 101, high: 106, low: 97 }
+      ]);
+      const signals: StrategySignal[] = [
+        { index: 1, action: "buy" },
+        { index: 2, action: "sell" }
+      ];
+
+      const result = calculator.run(
+        candles,
+        signals,
+        new FixedPercentStopLossStrategy(2),
+        new FixedPercentTakeProfitStrategy(5)
+      );
+
+      expect(result.trades).toHaveLength(1);
+      expect(result.trades[0]).toMatchObject({
+        exitPrice: 98,
+        exitType: "stop-loss"
+      });
+    });
   });
 
   // ── Trade stats ───────────────────────────────────────────────────────────

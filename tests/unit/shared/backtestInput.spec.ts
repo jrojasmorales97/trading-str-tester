@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { BacktestRequestSchema } from "../../../src/shared/validation/backtestInput.js";
+
+const validBase = {
+  symbol: "BTC-USD",
+  period: "6mo",
+  interval: "1d" as const,
+  strategy: "sma-crossover" as const
+};
+
+describe("BacktestRequestSchema", () => {
+  it("valida una request minima", () => {
+    expect(() => BacktestRequestSchema.parse(validBase)).not.toThrow();
+  });
+
+  it("valida con SL y TP validos", () => {
+    const result = BacktestRequestSchema.parse({
+      ...validBase,
+      stopLossStrategy: "fixed-pct",
+      stopLossParams: { percent: 2 },
+      takeProfitStrategy: "fixed-pct",
+      takeProfitParams: { percent: 5 }
+    });
+
+    expect(result.stopLossStrategy).toBe("fixed-pct");
+    expect(result.takeProfitStrategy).toBe("fixed-pct");
+  });
+
+  it("rechaza stop loss fixed-pct sin porcentaje", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        stopLossStrategy: "fixed-pct"
+      })
+    ).toThrow();
+  });
+
+  it("rechaza stop loss fixed-pct con porcentaje 0", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        stopLossStrategy: "fixed-pct",
+        stopLossParams: { percent: 0 }
+      })
+    ).toThrow();
+  });
+
+  it("rechaza take profit fixed-pct sin porcentaje", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        takeProfitStrategy: "fixed-pct"
+      })
+    ).toThrow();
+  });
+
+  it("rechaza take profit fixed-pct con porcentaje negativo", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        takeProfitStrategy: "fixed-pct",
+        takeProfitParams: { percent: -3 }
+      })
+    ).toThrow();
+  });
+
+  it("rechaza estrategia de SL no soportada", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        stopLossStrategy: "trailing-pct"
+      })
+    ).toThrow();
+  });
+
+  it("rechaza estrategia de TP no soportada", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        takeProfitStrategy: "volatility-tp"
+      })
+    ).toThrow();
+  });
+
+  it("rechaza intervalo no soportado", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        interval: "2h"
+      })
+    ).toThrow();
+  });
+});

@@ -1,14 +1,22 @@
 import type {
   BacktestMetrics,
   EquityPoint,
-  Trade
+  Trade,
+  TradeExitType
 } from "../entities/Backtest.js";
 import type { Candle } from "../entities/Candle.js";
+import type {
+  ExitDecision,
+  ExitEvaluationContext
+} from "../strategies/IExitManagement.js";
+import type { IStopLossStrategy } from "../strategies/IStopLossStrategy.js";
+import type { ITakeProfitStrategy } from "../strategies/ITakeProfitStrategy.js";
 import type { StrategySignal } from "../strategies/IStrategy.js";
 
 interface Position {
   entryPrice: number;
   entryTime: Date;
+  entryIndex: number;
 }
 
 export class BacktestCalculator {
@@ -17,7 +25,12 @@ export class BacktestCalculator {
     private readonly commissionRate = 0.001
   ) {}
 
-  run(candles: Candle[], signals: StrategySignal[]): {
+  run(
+    candles: Candle[],
+    signals: StrategySignal[],
+    stopLossStrategy?: IStopLossStrategy,
+    takeProfitStrategy?: ITakeProfitStrategy
+  ): {
     trades: Trade[];
     equityCurve: EquityPoint[];
     metrics: BacktestMetrics;
@@ -40,18 +53,29 @@ export class BacktestCalculator {
 
       const signal = signalMap.get(i);
 
+      if (position !== null && i > position.entryIndex) {
+        const exitDecision = this.evaluateExitDecision(
+          position,
+          candle,
+          signal,
+          stopLossStrategy,
+          takeProfitStrategy
+        );
+
+        if (exitDecision !== null) {
+          const trade = this.closePosition(position, candle, exitDecision);
+          trades.push(trade);
+          equity *= 1 + trade.returnPct / 100;
+          position = null;
+        }
+      }
+
       if (signal?.action === "buy" && position === null) {
         position = {
           entryPrice: candle.close,
-          entryTime: candle.timestamp
+          entryTime: candle.timestamp,
+          entryIndex: i
         };
-      }
-
-      if (signal?.action === "sell" && position !== null) {
-        const trade = this.closePosition(position, candle);
-        trades.push(trade);
-        equity *= 1 + trade.returnPct / 100;
-        position = null;
       }
 
       equityCurve.push({
@@ -66,7 +90,10 @@ export class BacktestCalculator {
         throw new Error("No se pudo cerrar la posicion por falta de vela final.");
       }
 
-      const trade = this.closePosition(position, lastCandle);
+      const trade = this.closePosition(position, lastCandle, {
+        exitPrice: lastCandle.close,
+        exitType: "end-of-backtest"
+      });
       trades.push(trade);
       equity *= 1 + trade.returnPct / 100;
       equityCurve[equityCurve.length - 1] = {
@@ -84,16 +111,56 @@ export class BacktestCalculator {
     };
   }
 
-  private closePosition(position: Position, candle: Candle): Trade {
-    const grossReturn = candle.close / position.entryPrice - 1;
+  private evaluateExitDecision(
+    position: Position,
+    candle: Candle,
+    signal: StrategySignal | undefined,
+    stopLossStrategy?: IStopLossStrategy,
+    takeProfitStrategy?: ITakeProfitStrategy
+  ): ExitDecision | null {
+    const context: ExitEvaluationContext = {
+      position: {
+        entryPrice: position.entryPrice,
+        entryTime: position.entryTime
+      },
+      candle
+    };
+
+    const stopLossExit = stopLossStrategy?.evaluate(context) ?? null;
+    if (stopLossExit !== null) {
+      return stopLossExit;
+    }
+
+    const takeProfitExit = takeProfitStrategy?.evaluate(context) ?? null;
+    if (takeProfitExit !== null) {
+      return takeProfitExit;
+    }
+
+    if (signal?.action === "sell") {
+      return {
+        exitPrice: candle.close,
+        exitType: "signal"
+      };
+    }
+
+    return null;
+  }
+
+  private closePosition(
+    position: Position,
+    candle: Candle,
+    exitDecision: ExitDecision
+  ): Trade {
+    const grossReturn = exitDecision.exitPrice / position.entryPrice - 1;
     const netReturn = grossReturn - this.commissionRate * 2;
 
     return {
       entryTime: position.entryTime,
       exitTime: candle.timestamp,
       entryPrice: position.entryPrice,
-      exitPrice: candle.close,
-      returnPct: Number((netReturn * 100).toFixed(4))
+      exitPrice: exitDecision.exitPrice,
+      returnPct: Number((netReturn * 100).toFixed(4)),
+      exitType: exitDecision.exitType
     };
   }
 

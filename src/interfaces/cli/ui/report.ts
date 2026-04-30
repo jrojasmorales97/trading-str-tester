@@ -64,6 +64,24 @@ function fmtDurationDays(days: number): string {
   return `${fmtNum(days, 2)} ${dim("days")}`;
 }
 
+function formatExitStrategyConfig(
+  name?: string,
+  params?: Record<string, number>
+): string {
+  if (!name) {
+    return dim("none");
+  }
+
+  const paramsStr =
+    params && Object.keys(params).length > 0
+      ? Object.entries(params)
+          .map(([key, value]) => `${dim(key + "=")}${chalk.white(String(value))}`)
+          .join("  ")
+      : dim("(defaults)");
+
+  return `${accent(name)}  ${paramsStr}`;
+}
+
 // ── Math helpers ──────────────────────────────────────────────────────────────
 
 function mean(values: number[]): number {
@@ -465,6 +483,14 @@ export function printBacktestReport(result: BacktestResult): void {
           .map(([k, v]) => `${dim(k + "=")}${chalk.white(String(v))}`)
           .join("  ")
       : dim("(defaults)");
+  const stopLossConfig = formatExitStrategyConfig(
+    request.stopLossStrategy,
+    request.stopLossParams
+  );
+  const takeProfitConfig = formatExitStrategyConfig(
+    request.takeProfitStrategy,
+    request.takeProfitParams
+  );
 
   const runDate = new Date().toISOString().slice(0, 10);
 
@@ -477,6 +503,12 @@ export function printBacktestReport(result: BacktestResult): void {
 
   const tradeReturns = trades.map((t) => t.returnPct);
   const tradeDist = buildDistribution(tradeReturns);
+  const signalExitCount = trades.filter((trade) => trade.exitType === "signal").length;
+  const stopLossExitCount = trades.filter((trade) => trade.exitType === "stop-loss").length;
+  const takeProfitExitCount = trades.filter((trade) => trade.exitType === "take-profit").length;
+  const endOfBacktestExitCount = trades.filter(
+    (trade) => trade.exitType === "end-of-backtest"
+  ).length;
 
   const avgTradeDurationDays =
     trades.length === 0
@@ -611,6 +643,8 @@ export function printBacktestReport(result: BacktestResult): void {
   console.log(row("Interval", chalk.white(request.interval)));
   console.log(row("Strategy", accent(request.strategy)));
   console.log(row("Params", paramsStr));
+  console.log(row("Stop Loss", stopLossConfig));
+  console.log(row("Take Profit", takeProfitConfig));
   console.log(row("Run Date", chalk.white(runDate)));
   console.log(row("Data Range", dataRange));
   console.log(row("Candles", chalk.white(String(candles.length))));
@@ -657,6 +691,10 @@ export function printBacktestReport(result: BacktestResult): void {
   console.log(row("Average Loss", cyberError(fmtPct(metrics.avgLossPct, 4))));
   console.log(row("Largest Gain", ok(fmtPct(metrics.bestTradePct, 4))));
   console.log(row("Largest Loss", cyberError(fmtPct(metrics.worstTradePct, 4))));
+  console.log(row("Signal Exits", chalk.white(String(signalExitCount))));
+  console.log(row("Stop Loss Exits", chalk.white(String(stopLossExitCount))));
+  console.log(row("Take Profit Exits", chalk.white(String(takeProfitExitCount))));
+  console.log(row("End-of-Backtest Exits", chalk.white(String(endOfBacktestExitCount))));
   console.log(row("Median Return", warn(fmtPct(tradeDist.median, 4))));
   console.log(row("Std. Dev. Returns", warn(fmtPctNoSign(tradeDist.stdDev, 4))));
   console.log(row("Skewness", warn(fmtNum(tradeDist.skewness, 4))));

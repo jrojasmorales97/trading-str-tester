@@ -1,11 +1,21 @@
 import type { Candle } from "./Candle.js";
 
+export type TradeExitType =
+  | "signal"
+  | "stop-loss"
+  | "take-profit"
+  | "end-of-backtest";
+
 export interface BacktestRequest {
   symbol: string;
   period: string;
   interval: string;
   strategy: string;
   strategyParams?: Record<string, number>;
+  stopLossStrategy?: string;
+  stopLossParams?: Record<string, number>;
+  takeProfitStrategy?: string;
+  takeProfitParams?: Record<string, number>;
 }
 
 export interface Trade {
@@ -14,6 +24,7 @@ export interface Trade {
   entryPrice: number;
   exitPrice: number;
   returnPct: number;
+  exitType?: TradeExitType;
 }
 
 export interface EquityPoint {

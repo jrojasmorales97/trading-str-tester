@@ -32,6 +32,18 @@ El bloque `Robustness` se elimino del reporte porque el producto actual evalua u
 
 Las rachas de trades (`Max Consecutive Wins/Losses`) permanecen en `Trade Analysis`, donde describen mejor la secuencia operativa observada.
 
+## Base de configuracion de salidas
+
+El contrato de backtest admite configuracion explicita para una subestrategia de `stop loss` y otra de `take profit`, cada una con su bloque de parametros independiente.
+
+Cada trade registra `exitType` para distinguir cierres por `signal`, `stop-loss`, `take-profit` o `end-of-backtest`, lo que deja trazabilidad directa para las futuras atribuciones del reporte.
+
+En el motor, la evaluacion intrabar usa los extremos OHLC disponibles:
+
+- `stop-loss`: se valida contra `low`
+- `take-profit`: se valida contra `high`
+- si varias salidas coinciden en la misma vela, la precedencia actual es `stop-loss` -> `take-profit` -> `signal`
+
 ## Nota
 
 Estas metricas se calculan sobre simulacion long-only con comision configurable en el motor de backtest.

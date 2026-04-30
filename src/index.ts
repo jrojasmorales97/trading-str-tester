@@ -21,6 +21,10 @@ program
   .option("--strategy <strategy>", "Estrategia a ejecutar", "sma-crossover")
   .option("--short-window <number>", "Ventana corta SMA", Number)
   .option("--long-window <number>", "Ventana larga SMA", Number)
+  .option("--stop-loss-strategy <strategy>", "Stop loss paralelo. Valores: fixed-pct")
+  .option("--stop-loss-percent <number>", "Porcentaje para stop loss fixed-pct", Number)
+  .option("--take-profit-strategy <strategy>", "Take profit paralelo. Valores: fixed-pct")
+  .option("--take-profit-percent <number>", "Porcentaje para take profit fixed-pct", Number)
   .action(async (options) => {
     try {
       await runBacktest(options);

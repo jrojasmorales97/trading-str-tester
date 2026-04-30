@@ -5,12 +5,16 @@ import type {
 } from "../../domain/entities/Backtest.js";
 import { BacktestCalculator } from "../../domain/services/BacktestCalculator.js";
 import type { IMarketDataProvider } from "../ports/IMarketDataProvider.js";
+import type { IStopLossStrategyFactory } from "../ports/IStopLossStrategyFactory.js";
 import type { IStrategyFactory } from "../ports/IStrategyFactory.js";
+import type { ITakeProfitStrategyFactory } from "../ports/ITakeProfitStrategyFactory.js";
 
 export class BacktestStrategyUseCase {
   constructor(
     private readonly marketDataProvider: IMarketDataProvider,
     private readonly strategyFactory: IStrategyFactory,
+    private readonly stopLossStrategyFactory?: IStopLossStrategyFactory,
+    private readonly takeProfitStrategyFactory?: ITakeProfitStrategyFactory,
     private readonly calculator = new BacktestCalculator()
   ) {}
 
@@ -33,8 +37,28 @@ export class BacktestStrategyUseCase {
       validated.strategy,
       validated.strategyParams
     );
+    const stopLossStrategy =
+      validated.stopLossStrategy && this.stopLossStrategyFactory
+        ? this.stopLossStrategyFactory.create(
+            validated.stopLossStrategy,
+            validated.stopLossParams
+          )
+        : undefined;
+    const takeProfitStrategy =
+      validated.takeProfitStrategy && this.takeProfitStrategyFactory
+        ? this.takeProfitStrategyFactory.create(
+            validated.takeProfitStrategy,
+            validated.takeProfitParams
+          )
+        : undefined;
+
     const signals = strategy.generateSignals(candles);
-    const summary = this.calculator.run(candles, signals);
+    const summary = this.calculator.run(
+      candles,
+      signals,
+      stopLossStrategy,
+      takeProfitStrategy
+    );
 
     const request: BacktestRequest = {
       symbol: validated.symbol,
@@ -43,6 +67,18 @@ export class BacktestStrategyUseCase {
       strategy: validated.strategy,
       ...(validated.strategyParams
         ? { strategyParams: validated.strategyParams }
+        : {}),
+      ...(validated.stopLossStrategy
+        ? { stopLossStrategy: validated.stopLossStrategy }
+        : {}),
+      ...(validated.stopLossParams
+        ? { stopLossParams: validated.stopLossParams }
+        : {}),
+      ...(validated.takeProfitStrategy
+        ? { takeProfitStrategy: validated.takeProfitStrategy }
+        : {}),
+      ...(validated.takeProfitParams
+        ? { takeProfitParams: validated.takeProfitParams }
         : {})
     };
 
