@@ -49,7 +49,7 @@ describe("StrategyFactory", () => {
     const strategy = factory.create("sma-crossover", { shortWindow: 5, longWindow: 20 });
 
     expect(strategy.name).toBe("sma-crossover");
-    expect(factory.supportedStrategies()).toEqual(["sma-crossover"]);
+    expect(factory.supportedStrategies()).toContain("sma-crossover");
   });
 
   it("crea sma-crossover con defaults cuando no hay parametros", () => {
@@ -57,6 +57,21 @@ describe("StrategyFactory", () => {
     const strategy = factory.create("sma-crossover");
 
     expect(strategy.name).toBe("sma-crossover");
+  });
+
+  it("crea rsi-ema con parametros", () => {
+    const factory = new StrategyFactory();
+    const strategy = factory.create("rsi-ema", { emaPeriod: 20, rsiPeriod: 14, oversold: 30, overbought: 70 });
+
+    expect(strategy.name).toBe("rsi-ema");
+    expect(factory.supportedStrategies()).toContain("rsi-ema");
+  });
+
+  it("crea rsi-ema con defaults cuando no hay parametros", () => {
+    const factory = new StrategyFactory();
+    const strategy = factory.create("rsi-ema");
+
+    expect(strategy.name).toBe("rsi-ema");
   });
 
   it("falla con estrategia de entrada no soportada", () => {

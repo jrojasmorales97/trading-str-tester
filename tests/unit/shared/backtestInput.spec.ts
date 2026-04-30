@@ -90,4 +90,14 @@ describe("BacktestRequestSchema", () => {
       })
     ).toThrow();
   });
+
+  it("acepta rsi-ema como estrategia valida", () => {
+    const result = BacktestRequestSchema.parse({
+      ...validBase,
+      strategy: "rsi-ema",
+      strategyParams: { emaPeriod: 20, rsiPeriod: 14, oversold: 30, overbought: 70 }
+    });
+
+    expect(result.strategy).toBe("rsi-ema");
+  });
 });

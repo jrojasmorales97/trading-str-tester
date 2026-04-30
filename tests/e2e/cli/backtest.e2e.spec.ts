@@ -31,8 +31,23 @@ const fakeStrategyFactory: IStrategyFactory = {
   }
 };
 
+const fakeRsiEmaStrategyFactory: IStrategyFactory = {
+  create() {
+    return {
+      name: "rsi-ema",
+      generateSignals: () => [
+        { index: 30, action: "buy" as const },
+        { index: 90, action: "sell" as const }
+      ]
+    };
+  },
+  supportedStrategies() {
+    return ["rsi-ema"];
+  }
+};
+
 describe("CLI backtest", () => {
-  it("ejecuta en modo flags sin lanzar error", async () => {
+  it("ejecuta en modo flags con sma-crossover sin lanzar error", async () => {
     await expect(
       runBacktest({
         symbol: "BTC-USD",
@@ -48,6 +63,24 @@ describe("CLI backtest", () => {
       }, {
         marketDataProvider: fakeProvider,
         strategyFactory: fakeStrategyFactory
+      })
+    ).resolves.not.toThrow();
+  });
+
+  it("ejecuta en modo flags con rsi-ema sin lanzar error", async () => {
+    await expect(
+      runBacktest({
+        symbol: "BTC-USD",
+        period: "6mo",
+        interval: "1d",
+        strategy: "rsi-ema",
+        emaPeriod: 20,
+        rsiPeriod: 14,
+        rsiOversold: 30,
+        rsiOverbought: 70
+      }, {
+        marketDataProvider: fakeProvider,
+        strategyFactory: fakeRsiEmaStrategyFactory
       })
     ).resolves.not.toThrow();
   });

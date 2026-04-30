@@ -5,7 +5,7 @@ export const BacktestRequestSchema = z
     symbol: z.string().min(3).transform((s) => s.toUpperCase()),
     period: z.string().toLowerCase().regex(/^[0-9]+(d|mo|y)$/),
     interval: z.enum(["1d", "1h", "30m", "15m", "5m", "1m"]),
-    strategy: z.enum(["sma-crossover"]),
+    strategy: z.enum(["sma-crossover", "rsi-ema"]),
     strategyParams: z.record(z.string(), z.number()).optional(),
     stopLossStrategy: z.enum(["fixed-pct"]).optional(),
     stopLossParams: z.record(z.string(), z.number()).optional(),

@@ -17,8 +17,15 @@ export interface BacktestCliOptions {
   period?: string;
   interval?: string;
   strategy?: string;
+  // sma-crossover params
   shortWindow?: number;
   longWindow?: number;
+  // rsi-ema params
+  emaPeriod?: number;
+  rsiPeriod?: number;
+  rsiOversold?: number;
+  rsiOverbought?: number;
+  // exit sub-strategies
   stopLossStrategy?: string;
   stopLossPercent?: number;
   takeProfitStrategy?: string;
@@ -65,8 +72,6 @@ export async function runBacktest(
 
 function printEquivalentCommand(input: BacktestRequest): void {
   const params = input.strategyParams ?? {};
-  const shortWindow = params["shortWindow"] ?? 10;
-  const longWindow = params["longWindow"] ?? 30;
   const stopLossPercent = input.stopLossParams?.["percent"];
   const takeProfitPercent = input.takeProfitParams?.["percent"];
 
@@ -75,10 +80,18 @@ function printEquivalentCommand(input: BacktestRequest): void {
     `--symbol ${input.symbol}`,
     `--period ${input.period}`,
     `--interval ${input.interval}`,
-    `--strategy ${input.strategy}`,
-    `--short-window ${shortWindow}`,
-    `--long-window ${longWindow}`
+    `--strategy ${input.strategy}`
   ];
+
+  if (input.strategy === "sma-crossover") {
+    cmdParts.push(`--short-window ${params["shortWindow"] ?? 10}`);
+    cmdParts.push(`--long-window ${params["longWindow"] ?? 30}`);
+  } else if (input.strategy === "rsi-ema") {
+    cmdParts.push(`--ema-period ${params["emaPeriod"] ?? 20}`);
+    cmdParts.push(`--rsi-period ${params["rsiPeriod"] ?? 14}`);
+    cmdParts.push(`--rsi-oversold ${params["oversold"] ?? 30}`);
+    cmdParts.push(`--rsi-overbought ${params["overbought"] ?? 70}`);
+  }
 
   if (input.stopLossStrategy) {
     cmdParts.push(`--stop-loss-strategy ${input.stopLossStrategy}`);
@@ -167,6 +180,10 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       strategy: options.strategy,
       shortWindow: options.shortWindow ?? 10,
       longWindow: options.longWindow ?? 30,
+      emaPeriod: options.emaPeriod ?? 20,
+      rsiPeriod: options.rsiPeriod ?? 14,
+      rsiOversold: options.rsiOversold ?? 30,
+      rsiOverbought: options.rsiOverbought ?? 70,
       stopLossStrategy: normalizeOptionalStrategy(options.stopLossStrategy),
       stopLossPercent: options.stopLossPercent,
       takeProfitStrategy: normalizeOptionalStrategy(options.takeProfitStrategy),
@@ -201,22 +218,51 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       type: "list",
       name: "strategy",
       message: "Strategy",
-      choices: ["sma-crossover"],
+      choices: ["sma-crossover", "rsi-ema"],
       default: options.strategy ?? "sma-crossover"
     }
   ]);
 
-  const shortWindow = await selectOrNumber({
-    message: "SMA short window",
-    choices: [5, 10, 20, 50],
-    defaultValue: options.shortWindow ?? 10
-  });
+  let shortWindow = options.shortWindow ?? 10;
+  let longWindow = options.longWindow ?? 30;
+  let emaPeriod = options.emaPeriod ?? 20;
+  let rsiPeriod = options.rsiPeriod ?? 14;
+  let rsiOversold = options.rsiOversold ?? 30;
+  let rsiOverbought = options.rsiOverbought ?? 70;
 
-  const longWindow = await selectOrNumber({
-    message: "SMA long window",
-    choices: [20, 30, 50, 100, 200],
-    defaultValue: options.longWindow ?? 30
-  });
+  if (strategy === "sma-crossover") {
+    shortWindow = await selectOrNumber({
+      message: "SMA short window",
+      choices: [5, 10, 20, 50],
+      defaultValue: shortWindow
+    });
+    longWindow = await selectOrNumber({
+      message: "SMA long window",
+      choices: [20, 30, 50, 100, 200],
+      defaultValue: longWindow
+    });
+  } else if (strategy === "rsi-ema") {
+    emaPeriod = await selectOrNumber({
+      message: "EMA period",
+      choices: [10, 20, 50],
+      defaultValue: emaPeriod
+    });
+    rsiPeriod = await selectOrNumber({
+      message: "RSI period",
+      choices: [7, 14, 21],
+      defaultValue: rsiPeriod
+    });
+    rsiOversold = await selectOrNumber({
+      message: "RSI oversold level",
+      choices: [20, 25, 30, 35],
+      defaultValue: rsiOversold
+    });
+    rsiOverbought = await selectOrNumber({
+      message: "RSI overbought level",
+      choices: [65, 70, 75, 80],
+      defaultValue: rsiOverbought
+    });
+  }
 
   const stopLossStrategy = await selectOptionalStrategy({
     message: "Stop loss",
@@ -251,6 +297,10 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
     strategy,
     shortWindow,
     longWindow,
+    emaPeriod,
+    rsiPeriod,
+    rsiOversold,
+    rsiOverbought,
     stopLossStrategy,
     stopLossPercent,
     takeProfitStrategy,
@@ -286,20 +336,34 @@ function buildRequest(input: {
   strategy: string;
   shortWindow: number;
   longWindow: number;
+  emaPeriod: number;
+  rsiPeriod: number;
+  rsiOversold: number;
+  rsiOverbought: number;
   stopLossStrategy?: "fixed-pct";
   stopLossPercent?: number;
   takeProfitStrategy?: "fixed-pct";
   takeProfitPercent?: number;
 }): BacktestRequest {
+  const strategyParams: Record<string, number> =
+    input.strategy === "rsi-ema"
+      ? {
+          emaPeriod: input.emaPeriod,
+          rsiPeriod: input.rsiPeriod,
+          oversold: input.rsiOversold,
+          overbought: input.rsiOverbought
+        }
+      : {
+          shortWindow: input.shortWindow,
+          longWindow: input.longWindow
+        };
+
   return {
     symbol: input.symbol,
     period: input.period,
     interval: input.interval,
     strategy: input.strategy,
-    strategyParams: {
-      shortWindow: input.shortWindow,
-      longWindow: input.longWindow
-    },
+    strategyParams,
     stopLossStrategy: input.stopLossStrategy,
     stopLossParams:
       input.stopLossStrategy && input.stopLossPercent !== undefined

@@ -1,5 +1,6 @@
 import type { IStrategyFactory } from "../../application/ports/IStrategyFactory.js";
 import type { IStrategy } from "../../domain/strategies/IStrategy.js";
+import { RsiEmaStrategy } from "./RsiEmaStrategy.js";
 import { SmaCrossoverStrategy } from "./SmaCrossoverStrategy.js";
 
 export class StrategyFactory implements IStrategyFactory {
@@ -10,10 +11,18 @@ export class StrategyFactory implements IStrategyFactory {
       return new SmaCrossoverStrategy(shortWindow, longWindow);
     }
 
+    if (name === "rsi-ema") {
+      const emaPeriod = params?.emaPeriod ?? 20;
+      const rsiPeriod = params?.rsiPeriod ?? 14;
+      const oversold = params?.oversold ?? 30;
+      const overbought = params?.overbought ?? 70;
+      return new RsiEmaStrategy(emaPeriod, rsiPeriod, oversold, overbought);
+    }
+
     throw new Error(`Estrategia no soportada: ${name}`);
   }
 
   supportedStrategies(): string[] {
-    return ["sma-crossover"];
+    return ["sma-crossover", "rsi-ema"];
   }
 }
