@@ -29,6 +29,23 @@ BINANCE_API_BASE_URL=https://api.binance.com
 
 La API key se envia como cabecera `X-MBX-APIKEY` para llamadas al proveedor Binance.
 
+## Reporte visual
+
+Puedes generar un informe HTML interactivo con velas, senales e indicadores usando `--graphic`.
+
+```bash
+npx tsx src/index.ts backtest \
+  --symbol BTC-USD \
+  --period 6mo \
+  --interval 1d \
+  --strategy sma-crossover \
+  --short-window 10 \
+  --long-window 30 \
+  --graphic
+```
+
+El reporte CLI se imprime siempre. Si activas `--graphic`, ademas se genera un HTML en `reports/` (o en `--graphic-output`) y se muestra la URL local para abrirlo.
+
 ## V1 Scope
 
 - Backtest para un simbolo, periodo, temporalidad y estrategia

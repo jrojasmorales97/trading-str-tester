@@ -1,7 +1,22 @@
 import type { Candle } from "../../domain/entities/Candle.js";
-import type { IStrategy, StrategySignal } from "../../domain/strategies/IStrategy.js";
+import type {
+  IStrategy,
+  StrategySignal,
+  StrategyVisualData
+} from "../../domain/strategies/IStrategy.js";
 
 type SetupState = "none" | "await-short-reentry" | "await-long-reentry";
+
+interface SwingPoint {
+  index: number;
+  price: number;
+}
+
+interface BreakReentryH4RangeStrategyOptions {
+  minBreakoutAtr: number;
+  stopBufferAtr: number;
+  atrPeriod: number;
+}
 
 /**
  * Break & Reentry over the first H4 range of each UTC day.
@@ -14,13 +29,32 @@ type SetupState = "none" | "await-short-reentry" | "await-long-reentry";
 export class BreakReentryH4RangeStrategy implements IStrategy {
   readonly name = "break-reentry-h4-range";
 
+  constructor(
+    private readonly options: BreakReentryH4RangeStrategyOptions = {
+      minBreakoutAtr: 0.2,
+      stopBufferAtr: 0.15,
+      atrPeriod: 14
+    }
+  ) {}
+
   generateSignals(candles: Candle[]): StrategySignal[] {
+    return this.generateVisualData(candles).signals;
+  }
+
+  generateVisualData(candles: Candle[]): StrategyVisualData {
     if (candles.length === 0) {
-      return [];
+      return {
+        signals: [],
+        indicatorSeries: []
+      };
     }
 
     const signals: StrategySignal[] = [];
     const usedSignalIndexes = new Set<number>();
+    const rangeHighSeries: Array<number | null> = new Array(candles.length).fill(null);
+    const rangeLowSeries: Array<number | null> = new Array(candles.length).fill(null);
+    const swingHighSeries: Array<number | null> = new Array(candles.length).fill(null);
+    const swingLowSeries: Array<number | null> = new Array(candles.length).fill(null);
 
     let currentDayKey: string | null = null;
     let dayStartIndex = 0;
@@ -76,17 +110,27 @@ export class BreakReentryH4RangeStrategy implements IStrategy {
         continue;
       }
 
+      rangeHighSeries[index] = Number(rangeHigh.toFixed(6));
+      rangeLowSeries[index] = Number(rangeLow.toFixed(6));
+
       const close = candle.close;
       const isInsideRange = close < rangeHigh && close > rangeLow;
+      const atr = this.computeAtr(candles, index, this.options.atrPeriod);
 
       if (setupState === "none") {
-        if (close > rangeHigh) {
+        if (
+          close > rangeHigh &&
+          this.hasValidBreakoutMagnitude(close - rangeHigh, atr)
+        ) {
           setupState = "await-short-reentry";
           breakoutHigh = candle.high;
           continue;
         }
 
-        if (close < rangeLow) {
+        if (
+          close < rangeLow &&
+          this.hasValidBreakoutMagnitude(rangeLow - close, atr)
+        ) {
           setupState = "await-long-reentry";
           breakoutLow = candle.low;
           continue;
@@ -106,9 +150,15 @@ export class BreakReentryH4RangeStrategy implements IStrategy {
           const nextCandle = candles[nextIndex];
           if (nextCandle && breakoutHigh !== null) {
             const entryPrice = nextCandle.open;
+            const swingHigh = this.findLastSwingHigh(candles, dayStartIndex, index);
+            const baseStopLossPrice = swingHigh?.price ?? breakoutHigh;
             const stopLossPrice =
-              this.findLastSwingHigh(candles, dayStartIndex, index) ?? breakoutHigh;
+              baseStopLossPrice + (atr * this.options.stopBufferAtr);
             const risk = stopLossPrice - entryPrice;
+
+            if (swingHigh) {
+              swingHighSeries[swingHigh.index] = Number(swingHigh.price.toFixed(6));
+            }
 
             if (risk > 0) {
               this.pushSignal(signals, usedSignalIndexes, {
@@ -127,7 +177,10 @@ export class BreakReentryH4RangeStrategy implements IStrategy {
           continue;
         }
 
-        if (close < rangeLow) {
+        if (
+          close < rangeLow &&
+          this.hasValidBreakoutMagnitude(rangeLow - close, atr)
+        ) {
           setupState = "await-long-reentry";
           breakoutLow = candle.low;
           breakoutHigh = null;
@@ -147,9 +200,15 @@ export class BreakReentryH4RangeStrategy implements IStrategy {
           const nextCandle = candles[nextIndex];
           if (nextCandle && breakoutLow !== null) {
             const entryPrice = nextCandle.open;
+            const swingLow = this.findLastSwingLow(candles, dayStartIndex, index);
+            const baseStopLossPrice = swingLow?.price ?? breakoutLow;
             const stopLossPrice =
-              this.findLastSwingLow(candles, dayStartIndex, index) ?? breakoutLow;
+              baseStopLossPrice - (atr * this.options.stopBufferAtr);
             const risk = entryPrice - stopLossPrice;
+
+            if (swingLow) {
+              swingLowSeries[swingLow.index] = Number(swingLow.price.toFixed(6));
+            }
 
             if (risk > 0) {
               this.pushSignal(signals, usedSignalIndexes, {
@@ -168,7 +227,10 @@ export class BreakReentryH4RangeStrategy implements IStrategy {
           continue;
         }
 
-        if (close > rangeHigh) {
+        if (
+          close > rangeHigh &&
+          this.hasValidBreakoutMagnitude(close - rangeHigh, atr)
+        ) {
           setupState = "await-short-reentry";
           breakoutHigh = candle.high;
           breakoutLow = null;
@@ -176,7 +238,82 @@ export class BreakReentryH4RangeStrategy implements IStrategy {
       }
     }
 
-    return signals;
+    return {
+      signals,
+      indicatorSeries: [
+        {
+          key: "h4-range-high",
+          label: "H4 Range High",
+          panel: "price",
+          color: "#e879f9",
+          values: rangeHighSeries
+        },
+        {
+          key: "h4-range-low",
+          label: "H4 Range Low",
+          panel: "price",
+          color: "#60a5fa",
+          values: rangeLowSeries
+        },
+        {
+          key: "h4-swing-high-detected",
+          label: "Detected Swing High",
+          panel: "price",
+          color: "#fb7185",
+          values: swingHighSeries
+        },
+        {
+          key: "h4-swing-low-detected",
+          label: "Detected Swing Low",
+          panel: "price",
+          color: "#34d399",
+          values: swingLowSeries
+        }
+      ]
+    };
+  }
+
+  private hasValidBreakoutMagnitude(breakoutDistance: number, atr: number): boolean {
+    if (breakoutDistance <= 0) {
+      return false;
+    }
+
+    if (this.options.minBreakoutAtr <= 0) {
+      return true;
+    }
+
+    return breakoutDistance >= atr * this.options.minBreakoutAtr;
+  }
+
+  private computeAtr(candles: Candle[], index: number, period: number): number {
+    const safePeriod = Math.max(1, period);
+    const start = Math.max(1, index - safePeriod + 1);
+    let trSum = 0;
+    let count = 0;
+
+    for (let i = start; i <= index; i += 1) {
+      const curr = candles[i];
+      const prev = candles[i - 1];
+
+      if (!curr || !prev) {
+        continue;
+      }
+
+      const tr = Math.max(
+        curr.high - curr.low,
+        Math.abs(curr.high - prev.close),
+        Math.abs(curr.low - prev.close)
+      );
+      trSum += tr;
+      count += 1;
+    }
+
+    if (count > 0) {
+      return trSum / count;
+    }
+
+    const curr = candles[index];
+    return curr ? Math.max(curr.high - curr.low, Number.EPSILON) : 1;
   }
 
   private getUtcDayKey(date: Date): string {
@@ -190,7 +327,7 @@ export class BreakReentryH4RangeStrategy implements IStrategy {
     candles: Candle[],
     fromIndex: number,
     toIndex: number
-  ): number | null {
+  ): SwingPoint | null {
     // A swing high needs one candle at each side: prev < curr > next.
     const start = Math.max(fromIndex + 1, 1);
     const end = Math.min(toIndex - 1, candles.length - 2);
@@ -205,7 +342,10 @@ export class BreakReentryH4RangeStrategy implements IStrategy {
       }
 
       if (curr.high > prev.high && curr.high > next.high) {
-        return curr.high;
+        return {
+          index: i,
+          price: curr.high
+        };
       }
     }
 
@@ -216,7 +356,7 @@ export class BreakReentryH4RangeStrategy implements IStrategy {
     candles: Candle[],
     fromIndex: number,
     toIndex: number
-  ): number | null {
+  ): SwingPoint | null {
     // A swing low needs one candle at each side: prev > curr < next.
     const start = Math.max(fromIndex + 1, 1);
     const end = Math.min(toIndex - 1, candles.length - 2);
@@ -231,7 +371,10 @@ export class BreakReentryH4RangeStrategy implements IStrategy {
       }
 
       if (curr.low < prev.low && curr.low < next.low) {
-        return curr.low;
+        return {
+          index: i,
+          price: curr.low
+        };
       }
     }
 

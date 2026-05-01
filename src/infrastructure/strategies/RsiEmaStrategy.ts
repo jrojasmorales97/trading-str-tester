@@ -1,5 +1,9 @@
 import type { Candle } from "../../domain/entities/Candle.js";
-import type { IStrategy, StrategySignal } from "../../domain/strategies/IStrategy.js";
+import type {
+  IStrategy,
+  StrategySignal,
+  StrategyVisualData
+} from "../../domain/strategies/IStrategy.js";
 
 /**
  * RSI + EMA Strategy
@@ -39,10 +43,17 @@ export class RsiEmaStrategy implements IStrategy {
   }
 
   generateSignals(candles: Candle[]): StrategySignal[] {
+    return this.generateVisualData(candles).signals;
+  }
+
+  generateVisualData(candles: Candle[]): StrategyVisualData {
     const warmup = Math.max(this.emaPeriod, this.rsiPeriod + 1);
 
     if (candles.length <= warmup) {
-      return [];
+      return {
+        signals: [],
+        indicatorSeries: []
+      };
     }
 
     const ema = this.computeEma(candles);
@@ -77,7 +88,29 @@ export class RsiEmaStrategy implements IStrategy {
       }
     }
 
-    return signals;
+    return {
+      signals,
+      indicatorSeries: [
+        {
+          key: "ema",
+          label: `EMA ${this.emaPeriod}`,
+          panel: "price",
+          color: "#f59e0b",
+          values: ema.map((value) =>
+            value === undefined ? null : Number(value.toFixed(6))
+          )
+        },
+        {
+          key: "rsi",
+          label: `RSI ${this.rsiPeriod}`,
+          panel: "oscillator",
+          color: "#22c55e",
+          values: rsi.map((value) =>
+            value === undefined ? null : Number(value.toFixed(6))
+          )
+        }
+      ]
+    };
   }
 
   /**

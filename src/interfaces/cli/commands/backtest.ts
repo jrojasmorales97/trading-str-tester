@@ -10,7 +10,11 @@ import { StopLossStrategyFactory } from "../../../infrastructure/strategies/Stop
 import { StrategyFactory } from "../../../infrastructure/strategies/StrategyFactory.js";
 import { TakeProfitStrategyFactory } from "../../../infrastructure/strategies/TakeProfitStrategyFactory.js";
 import { printBacktestReport } from "../ui/report.js";
-import { Spinner, dim, cyber, accent } from "../ui/theme.js";
+import {
+  generateGraphicReport,
+  openGraphicReport
+} from "../ui/graphicReport.js";
+import { Spinner, dim, cyber, accent, ok, warn } from "../ui/theme.js";
 
 export interface BacktestCliOptions {
   symbol?: string;
@@ -26,11 +30,16 @@ export interface BacktestCliOptions {
   rsiOversold?: number;
   rsiOverbought?: number;
   // break-reentry-h4-range params
+  minBreakoutAtr?: number;
+  stopBufferAtr?: number;
+  atrPeriod?: number;
   // exit sub-strategies
   stopLossStrategy?: string;
   stopLossPercent?: number;
   takeProfitStrategy?: string;
   takeProfitPercent?: number;
+  graphic?: boolean;
+  graphicOutput?: string;
 }
 
 export interface BacktestDependencies {
@@ -38,6 +47,10 @@ export interface BacktestDependencies {
   strategyFactory?: IStrategyFactory;
   stopLossStrategyFactory?: IStopLossStrategyFactory;
   takeProfitStrategyFactory?: ITakeProfitStrategyFactory;
+  onGraphicReportGenerated?: (payload: {
+    filePath: string;
+    fileUrl: string;
+  }) => void | Promise<void>;
 }
 
 export async function runBacktest(
@@ -49,6 +62,20 @@ export async function runBacktest(
 
   if (wasInteractive) {
     printEquivalentCommand(input);
+
+    if (wasInteractive && !options.graphic) {
+      const { wantGraphic } = await inquirer.prompt<{ wantGraphic: boolean }>([
+        {
+          type: "confirm",
+          name: "wantGraphic",
+          message: "¿Generar informe visual HTML?",
+          default: false,
+        },
+      ]);
+      if (wantGraphic) {
+        options.graphic = true;
+      }
+    }
   }
 
   const useCase = new BacktestStrategyUseCase(
@@ -65,6 +92,24 @@ export async function runBacktest(
     const result = await useCase.execute(input);
     spinner.stop("Backtest complete.");
     printBacktestReport(result);
+
+    if (options.graphic) {
+      const graphic = await generateGraphicReport(result, options.graphicOutput);
+      console.log(`\n  ${ok("Visual report generated")}`);
+      console.log(`  ${dim("File:")} ${accent(graphic.filePath)}`);
+      console.log(`  ${dim("URL:")} ${accent(graphic.fileUrl)}\n`);
+
+      if (dependencies.onGraphicReportGenerated) {
+        await dependencies.onGraphicReportGenerated(graphic);
+      } else {
+        try {
+          openGraphicReport(graphic.filePath);
+          console.log(`  ${dim("Browser:")} ${warn("opening report in default browser")}`);
+        } catch {
+          console.log(`  ${dim("Browser:")} ${warn("could not auto-open report")}`);
+        }
+      }
+    }
   } catch (err) {
     spinner.fail("Backtest failed.");
     throw err;
@@ -93,7 +138,9 @@ function printEquivalentCommand(input: BacktestRequest): void {
     cmdParts.push(`--rsi-oversold ${params["oversold"] ?? 30}`);
     cmdParts.push(`--rsi-overbought ${params["overbought"] ?? 70}`);
   } else if (input.strategy === "break-reentry-h4-range") {
-    // no additional params in V1
+    cmdParts.push(`--min-breakout-atr ${params["minBreakoutAtr"] ?? 0.2}`);
+    cmdParts.push(`--stop-buffer-atr ${params["stopBufferAtr"] ?? 0.15}`);
+    cmdParts.push(`--atr-period ${params["atrPeriod"] ?? 14}`);
   }
 
   if (input.stopLossStrategy) {
@@ -187,6 +234,9 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       rsiPeriod: options.rsiPeriod ?? 14,
       rsiOversold: options.rsiOversold ?? 30,
       rsiOverbought: options.rsiOverbought ?? 70,
+      minBreakoutAtr: options.minBreakoutAtr ?? 0.2,
+      stopBufferAtr: options.stopBufferAtr ?? 0.15,
+      atrPeriod: options.atrPeriod ?? 14,
       stopLossStrategy: normalizeOptionalStrategy(options.stopLossStrategy),
       stopLossPercent: options.stopLossPercent,
       takeProfitStrategy: normalizeOptionalStrategy(options.takeProfitStrategy),
@@ -232,6 +282,9 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
   let rsiPeriod = options.rsiPeriod ?? 14;
   let rsiOversold = options.rsiOversold ?? 30;
   let rsiOverbought = options.rsiOverbought ?? 70;
+  let minBreakoutAtr = options.minBreakoutAtr ?? 0.2;
+  let stopBufferAtr = options.stopBufferAtr ?? 0.15;
+  let atrPeriod = options.atrPeriod ?? 14;
 
   if (strategy === "sma-crossover") {
     shortWindow = await selectOrNumber({
@@ -264,6 +317,22 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       message: "RSI overbought level",
       choices: [65, 70, 75, 80],
       defaultValue: rsiOverbought
+    });
+  } else if (strategy === "break-reentry-h4-range") {
+    minBreakoutAtr = await selectOrNumber({
+      message: "Min breakout ATR multiple",
+      choices: [0.1, 0.15, 0.2, 0.25, 0.3],
+      defaultValue: minBreakoutAtr
+    });
+    stopBufferAtr = await selectOrNumber({
+      message: "Stop ATR buffer multiple",
+      choices: [0.05, 0.1, 0.15, 0.2, 0.25],
+      defaultValue: stopBufferAtr
+    });
+    atrPeriod = await selectOrNumber({
+      message: "ATR period",
+      choices: [7, 10, 14, 20],
+      defaultValue: atrPeriod
     });
   }
 
@@ -304,6 +373,9 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
     rsiPeriod,
     rsiOversold,
     rsiOverbought,
+    minBreakoutAtr,
+    stopBufferAtr,
+    atrPeriod,
     stopLossStrategy,
     stopLossPercent,
     takeProfitStrategy,
@@ -343,6 +415,9 @@ function buildRequest(input: {
   rsiPeriod: number;
   rsiOversold: number;
   rsiOverbought: number;
+  minBreakoutAtr: number;
+  stopBufferAtr: number;
+  atrPeriod: number;
   stopLossStrategy?: "fixed-pct";
   stopLossPercent?: number;
   takeProfitStrategy?: "fixed-pct";
@@ -361,6 +436,12 @@ function buildRequest(input: {
             shortWindow: input.shortWindow,
             longWindow: input.longWindow
           }
+        : input.strategy === "break-reentry-h4-range"
+          ? {
+              minBreakoutAtr: input.minBreakoutAtr,
+              stopBufferAtr: input.stopBufferAtr,
+              atrPeriod: input.atrPeriod
+            }
         : {};
 
   return {

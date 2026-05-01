@@ -2,7 +2,12 @@
 
 ## Estructura actual del reporte
 
-El reporte CLI de backtest se organiza en bloques comparables entre estrategias:
+El reporte de backtest se expone en dos superficies:
+
+- CLI (consola)
+- HTML interactivo (con `--graphic`)
+
+En ambos formatos se mantienen bloques comparables entre estrategias:
 
 - Metadata
 - Executive Summary

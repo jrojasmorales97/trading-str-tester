@@ -34,6 +34,36 @@ export const BacktestRequestSchema = z
         });
       }
     }
+
+    if (input.strategy === "break-reentry-h4-range") {
+      const minBreakoutAtr = input.strategyParams?.minBreakoutAtr;
+      const stopBufferAtr = input.strategyParams?.stopBufferAtr;
+      const atrPeriod = input.strategyParams?.atrPeriod;
+
+      if (minBreakoutAtr !== undefined && minBreakoutAtr < 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["strategyParams", "minBreakoutAtr"],
+          message: "minBreakoutAtr debe ser mayor o igual que 0."
+        });
+      }
+
+      if (stopBufferAtr !== undefined && stopBufferAtr < 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["strategyParams", "stopBufferAtr"],
+          message: "stopBufferAtr debe ser mayor o igual que 0."
+        });
+      }
+
+      if (atrPeriod !== undefined && (!Number.isInteger(atrPeriod) || atrPeriod < 1)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["strategyParams", "atrPeriod"],
+          message: "atrPeriod debe ser un entero mayor o igual que 1."
+        });
+      }
+    }
   });
 
 export type BacktestRequestInput = z.infer<typeof BacktestRequestSchema>;

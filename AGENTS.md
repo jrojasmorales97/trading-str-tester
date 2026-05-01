@@ -18,9 +18,10 @@
 ## Funcionalidades actuales
 
 - Backtest para `symbol`, `period`, `interval`, `strategy`
-- Estrategia `sma-crossover`
+- Estrategias `sma-crossover`, `rsi-ema`, `break-reentry-h4-range`
 - Proveedor de datos Binance API (default, cripto)
 - Reporte CLI estructurado por bloques con metricas de riesgo, retorno, costes, consistencia y score de estrategia
+- Reporte visual HTML opcional con `--graphic` (velas, senales e indicadores por estrategia)
 
 ## Comandos clave
 
@@ -29,6 +30,7 @@
 
 ### Modo flags (usar npx tsx o node directamente para evitar que npm consuma los flags)
 - `npx tsx src/index.ts backtest --symbol BTC-USD --period 6mo --interval 1d --strategy sma-crossover --short-window 10 --long-window 30`
+- `npx tsx src/index.ts backtest --symbol BTC-USD --period 6mo --interval 1d --strategy sma-crossover --short-window 10 --long-window 30 --graphic`
 - `node dist/index.js backtest --symbol BTC-USD --period 6mo --interval 1d --strategy sma-crossover --short-window 10 --long-window 30` (requiere `npm run build` previo)
 
 > **Nota**: `npm run dev -- backtest --flag value` no funciona de forma fiable porque npm v7+

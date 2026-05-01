@@ -52,7 +52,8 @@ export class BacktestStrategyUseCase {
           )
         : undefined;
 
-    const signals = strategy.generateSignals(candles);
+    const visualData = strategy.generateVisualData?.(candles);
+    const signals = visualData?.signals ?? strategy.generateSignals(candles);
     const summary = this.calculator.run(
       candles,
       signals,
@@ -87,7 +88,12 @@ export class BacktestStrategyUseCase {
       candles,
       trades: summary.trades,
       equityCurve: summary.equityCurve,
-      metrics: summary.metrics
+      metrics: summary.metrics,
+      visual: {
+        strategyName: strategy.name,
+        signals,
+        indicatorSeries: visualData?.indicatorSeries ?? []
+      }
     };
   }
 }

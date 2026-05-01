@@ -21,7 +21,14 @@ export class StrategyFactory implements IStrategyFactory {
     }
 
     if (name === "break-reentry-h4-range") {
-      return new BreakReentryH4RangeStrategy();
+      const minBreakoutAtr = params?.minBreakoutAtr ?? 0.2;
+      const stopBufferAtr = params?.stopBufferAtr ?? 0.15;
+      const atrPeriod = params?.atrPeriod ?? 14;
+      return new BreakReentryH4RangeStrategy({
+        minBreakoutAtr,
+        stopBufferAtr,
+        atrPeriod
+      });
     }
 
     throw new Error(`Estrategia no soportada: ${name}`);

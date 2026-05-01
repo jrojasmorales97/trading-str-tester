@@ -15,7 +15,12 @@ Permitir ejecutar un backtest seleccionando simbolo, periodo, temporalidad y est
 
 - Trades simulados
 - Curva de equity
-- Metricas de rendimiento
+- Metricas de rendimiento en consola
+- (Opcional con `--graphic`) informe visual HTML con:
+  - velas completas del periodo
+  - senales de la estrategia (buy/sell)
+  - overlays de indicadores por estrategia
+  - secciones del reporte equivalentes al informe CLI
 
 ## Motor de ejecucion
 

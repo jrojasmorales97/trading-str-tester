@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { rm } from "node:fs/promises";
+import { resolve } from "node:path";
 import { runBacktest } from "../../../src/interfaces/cli/commands/backtest.js";
 import type { IMarketDataProvider } from "../../../src/application/ports/IMarketDataProvider.js";
 import type { IStrategyFactory } from "../../../src/application/ports/IStrategyFactory.js";
@@ -61,6 +63,15 @@ const fakeBreakReentryStrategyFactory: IStrategyFactory = {
   }
 };
 
+const generatedGraphicFiles: string[] = [];
+
+afterEach(async () => {
+  for (const filePath of generatedGraphicFiles) {
+    await rm(filePath, { force: true });
+  }
+  generatedGraphicFiles.length = 0;
+});
+
 describe("CLI backtest", () => {
   it("ejecuta en modo flags con sma-crossover sin lanzar error", async () => {
     await expect(
@@ -112,5 +123,41 @@ describe("CLI backtest", () => {
         strategyFactory: fakeBreakReentryStrategyFactory
       })
     ).resolves.not.toThrow();
+  });
+
+  it("genera reporte grafico HTML cuando --graphic esta activo", async () => {
+    const outputPath = resolve(
+      process.cwd(),
+      "reports",
+      `test-graphic-${Date.now()}.html`
+    );
+    let payload: { filePath: string; fileUrl: string } | null = null;
+
+    await expect(
+      runBacktest(
+        {
+          symbol: "BTC-USD",
+          period: "6mo",
+          interval: "1d",
+          strategy: "sma-crossover",
+          shortWindow: 10,
+          longWindow: 30,
+          graphic: true,
+          graphicOutput: outputPath
+        },
+        {
+          marketDataProvider: fakeProvider,
+          strategyFactory: fakeStrategyFactory,
+          onGraphicReportGenerated: (info) => {
+            payload = info;
+            generatedGraphicFiles.push(info.filePath);
+          }
+        }
+      )
+    ).resolves.not.toThrow();
+
+    expect(payload).not.toBeNull();
+    expect(payload?.filePath).toBe(outputPath);
+    expect(payload?.fileUrl.startsWith("file://")).toBe(true);
   });
 });

@@ -12,7 +12,21 @@ export interface StrategySignal {
   takeProfitPrice?: number;
 }
 
+export interface StrategyIndicatorSeries {
+  key: string;
+  label: string;
+  panel: "price" | "oscillator";
+  color?: string;
+  values: Array<number | null>;
+}
+
+export interface StrategyVisualData {
+  signals: StrategySignal[];
+  indicatorSeries: StrategyIndicatorSeries[];
+}
+
 export interface IStrategy {
   readonly name: string;
   generateSignals(candles: Candle[]): StrategySignal[];
+  generateVisualData?(candles: Candle[]): StrategyVisualData;
 }

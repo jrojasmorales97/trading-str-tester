@@ -80,6 +80,8 @@ describe("BacktestStrategyUseCase", () => {
 
     expect(result.candles.length).toBe(80);
     expect(result.metrics.totalTrades).toBe(1);
+    expect(result.visual?.strategyName).toBe("sma-crossover");
+    expect(result.visual?.signals).toHaveLength(2);
   });
 
   it("preserva configuracion de stop loss y take profit en el request validado", async () => {

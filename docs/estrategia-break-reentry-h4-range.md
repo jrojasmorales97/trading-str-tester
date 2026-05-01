@@ -31,9 +31,15 @@ Zonas:
 - El trigger se emite en la vela siguiente a la reentrada y se ejecuta al `open` de esa vela.
 - SHORT: abre posicion corta real (`entrySide=short`).
 - LONG: abre posicion larga (`entrySide=long`).
-- El stop se fija en el extremo del movimiento de ruptura.
+- La ruptura se valida con umbral minimo en ATR (`minBreakoutAtr`) para filtrar rompimientos debiles.
+- El stop se fija en el extremo del movimiento de ruptura/swing mas un buffer en ATR (`stopBufferAtr`).
 - El take profit se fija en `2R` respecto a la distancia de stop.
-- No requiere parametros adicionales por flags en V1.
+
+Parametros opcionales:
+
+- `minBreakoutAtr` (default `0.2`): distancia minima de ruptura (en ATR) para activar setup.
+- `stopBufferAtr` (default `0.15`): buffer adicional del stop (en ATR) para reducir saltos por ruido.
+- `atrPeriod` (default `14`): periodo ATR usado en los dos calculos anteriores.
 
 ## Riesgo y salidas
 
@@ -55,6 +61,9 @@ La prioridad de salida es:
 npx tsx src/index.ts backtest \
   --symbol BTC-USD \
   --period 1mo \
-  --interval 1h \
-  --strategy break-reentry-h4-range
+  --interval 5m \
+  --strategy break-reentry-h4-range \
+  --min-breakout-atr 0.25 \
+  --stop-buffer-atr 0.2 \
+  --atr-period 14
 ```

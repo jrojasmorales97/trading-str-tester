@@ -28,6 +28,17 @@ describe("SmaCrossoverStrategy", () => {
     expect(signals.some((signal) => signal.action === "buy")).toBe(true);
   });
 
+  it("expone series visuales de SMA alineadas con velas", () => {
+    const candles = buildCandles(Array.from({ length: 40 }, (_, idx) => 100 + idx));
+    const strategy = new SmaCrossoverStrategy(5, 10);
+
+    const visual = strategy.generateVisualData(candles);
+
+    expect(visual.indicatorSeries).toHaveLength(2);
+    expect(visual.indicatorSeries[0]?.values.length).toBe(candles.length);
+    expect(visual.indicatorSeries[1]?.values.length).toBe(candles.length);
+  });
+
   it("falla si shortWindow es mayor o igual que longWindow", () => {
     expect(() => new SmaCrossoverStrategy(20, 20)).toThrowError();
   });

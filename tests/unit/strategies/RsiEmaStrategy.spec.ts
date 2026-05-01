@@ -134,5 +134,17 @@ describe("RsiEmaStrategy", () => {
         expect(signal.index).toBeLessThan(candles.length);
       }
     });
+
+    it("expone series visuales de EMA y RSI", () => {
+      const strategy = new RsiEmaStrategy(5, 5, 40, 60);
+      const candles = makeCandles(closesForSell());
+      const visual = strategy.generateVisualData(candles);
+
+      expect(visual.indicatorSeries).toHaveLength(2);
+      expect(visual.indicatorSeries[0]?.panel).toBe("price");
+      expect(visual.indicatorSeries[1]?.panel).toBe("oscillator");
+      expect(visual.indicatorSeries[0]?.values.length).toBe(candles.length);
+      expect(visual.indicatorSeries[1]?.values.length).toBe(candles.length);
+    });
   });
 });

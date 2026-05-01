@@ -1,5 +1,9 @@
 import type { Candle } from "./Candle.js";
-import type { PositionSide } from "../strategies/IStrategy.js";
+import type {
+  PositionSide,
+  StrategyIndicatorSeries,
+  StrategySignal
+} from "../strategies/IStrategy.js";
 
 export type TradeExitType =
   | "signal"
@@ -73,10 +77,17 @@ export interface BacktestMetrics {
   maxConsecutiveLosses: number;
 }
 
+export interface BacktestVisualData {
+  strategyName: string;
+  signals: StrategySignal[];
+  indicatorSeries: StrategyIndicatorSeries[];
+}
+
 export interface BacktestResult {
   request: BacktestRequest;
   candles: Candle[];
   trades: Trade[];
   equityCurve: EquityPoint[];
   metrics: BacktestMetrics;
+  visual?: BacktestVisualData;
 }

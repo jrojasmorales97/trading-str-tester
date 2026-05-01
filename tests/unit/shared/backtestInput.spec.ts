@@ -109,4 +109,50 @@ describe("BacktestRequestSchema", () => {
 
     expect(result.strategy).toBe("break-reentry-h4-range");
   });
+
+  it("acepta params ATR de break-reentry-h4-range", () => {
+    const result = BacktestRequestSchema.parse({
+      ...validBase,
+      strategy: "break-reentry-h4-range",
+      strategyParams: {
+        minBreakoutAtr: 0.2,
+        stopBufferAtr: 0.15,
+        atrPeriod: 14
+      }
+    });
+
+    expect(result.strategyParams?.minBreakoutAtr).toBe(0.2);
+    expect(result.strategyParams?.stopBufferAtr).toBe(0.15);
+    expect(result.strategyParams?.atrPeriod).toBe(14);
+  });
+
+  it("rechaza minBreakoutAtr negativo", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        strategy: "break-reentry-h4-range",
+        strategyParams: { minBreakoutAtr: -0.1 }
+      })
+    ).toThrow();
+  });
+
+  it("rechaza stopBufferAtr negativo", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        strategy: "break-reentry-h4-range",
+        strategyParams: { stopBufferAtr: -0.1 }
+      })
+    ).toThrow();
+  });
+
+  it("rechaza atrPeriod no entero", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        strategy: "break-reentry-h4-range",
+        strategyParams: { atrPeriod: 14.5 }
+      })
+    ).toThrow();
+  });
 });

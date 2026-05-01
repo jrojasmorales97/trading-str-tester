@@ -30,10 +30,15 @@ program
   .option("--rsi-period <number>", "Periodo RSI para rsi-ema", Number)
   .option("--rsi-oversold <number>", "Nivel sobrevendido RSI (default 30)", Number)
   .option("--rsi-overbought <number>", "Nivel sobrecomprado RSI (default 70)", Number)
+  .option("--min-breakout-atr <number>", "Multiplicador minimo de ATR para validar ruptura (break-reentry-h4-range)", Number)
+  .option("--stop-buffer-atr <number>", "Buffer de stop en multiplos ATR (break-reentry-h4-range)", Number)
+  .option("--atr-period <number>", "Periodo ATR para filtros/stop (break-reentry-h4-range)", Number)
   .option("--stop-loss-strategy <strategy>", "Stop loss paralelo. Valores: fixed-pct")
   .option("--stop-loss-percent <number>", "Porcentaje para stop loss fixed-pct", Number)
   .option("--take-profit-strategy <strategy>", "Take profit paralelo. Valores: fixed-pct")
   .option("--take-profit-percent <number>", "Porcentaje para take profit fixed-pct", Number)
+  .option("--graphic", "Genera informe visual HTML con velas, senales e indicadores")
+  .option("--graphic-output <path>", "Ruta de salida para el informe visual HTML")
   .action(async (options) => {
     try {
       await runBacktest(options);
