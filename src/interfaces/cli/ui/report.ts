@@ -181,7 +181,8 @@ function unitScore(value: number, bad: number, good: number): number {
 function computeCostBreakdown(
   trades: BacktestResult["trades"],
   initialCapital: number,
-  commissionRatePct: number
+  commissionRatePct: number,
+  finalCapital: number
 ): CostBreakdown {
   let equityBefore = initialCapital;
   const commissionRate = commissionRatePct / 100;
@@ -206,7 +207,6 @@ function computeCostBreakdown(
 
   const grossPnlPct = (grossPnlAmount / initialCapital) * 100;
   const netPnlPct = (netPnlAmount / initialCapital) * 100;
-  const finalEquity = initialCapital + netPnlAmount;
 
   const feesPctGrossPnl =
     grossPnlAmount > 0
@@ -221,7 +221,7 @@ function computeCostBreakdown(
     netPnlPct: Number(netPnlPct.toFixed(4)),
     feesPctGrossPnl,
     costImpactPctEquity:
-      finalEquity <= 0 ? 0 : Number(((feesAmount / finalEquity) * 100).toFixed(4))
+      finalCapital <= 0 ? 0 : Number(((feesAmount / finalCapital) * 100).toFixed(4))
   };
 }
 
@@ -526,7 +526,7 @@ export function printBacktestReport(result: BacktestResult): void {
   const expectancyR =
     avgLossAbs === 0 ? 0 : Number((metrics.expectancyPct / avgLossAbs).toFixed(2));
 
-  const cost = computeCostBreakdown(trades, metrics.initialCapital, metrics.commissionRatePct);
+  const cost = computeCostBreakdown(trades, metrics.initialCapital, metrics.commissionRatePct, metrics.finalCapital);
 
   const benchmarkCagrPct =
     years <= 0 || !firstCandle || !lastCandle || firstCandle.close <= 0

@@ -5,7 +5,7 @@ import type { IMarketDataProvider } from "../../../application/ports/IMarketData
 import type { IStopLossStrategyFactory } from "../../../application/ports/IStopLossStrategyFactory.js";
 import type { IStrategyFactory } from "../../../application/ports/IStrategyFactory.js";
 import type { ITakeProfitStrategyFactory } from "../../../application/ports/ITakeProfitStrategyFactory.js";
-import { YahooMarketDataProvider } from "../../../infrastructure/data/YahooMarketDataProvider.js";
+import { BinanceMarketDataProvider } from "../../../infrastructure/data/BinanceMarketDataProvider.js";
 import { StopLossStrategyFactory } from "../../../infrastructure/strategies/StopLossStrategyFactory.js";
 import { StrategyFactory } from "../../../infrastructure/strategies/StrategyFactory.js";
 import { TakeProfitStrategyFactory } from "../../../infrastructure/strategies/TakeProfitStrategyFactory.js";
@@ -51,7 +51,7 @@ export async function runBacktest(
   }
 
   const useCase = new BacktestStrategyUseCase(
-    dependencies.marketDataProvider ?? new YahooMarketDataProvider(),
+    dependencies.marketDataProvider ?? new BinanceMarketDataProvider(),
     dependencies.strategyFactory ?? new StrategyFactory(),
     dependencies.stopLossStrategyFactory ?? new StopLossStrategyFactory(),
     dependencies.takeProfitStrategyFactory ?? new TakeProfitStrategyFactory()

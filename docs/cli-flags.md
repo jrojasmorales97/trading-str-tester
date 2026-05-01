@@ -19,6 +19,22 @@ Permitir ejecucion scriptable sin prompts interactivos.
 | `--take-profit-strategy` | string | Estrategia de take profit paralela. Valores: `fixed-pct` |
 | `--take-profit-percent` | number | Porcentaje para `fixed-pct` take profit (ej: `5`) |
 
+## Soporte de historico extendido
+
+- El modo flags soporta `--period 1y` en cualquier temporalidad disponible (`1d`, `1h`, `30m`, `15m`, `5m`, `1m`).
+- Para evitar limites del proveedor remoto, la descarga se resuelve en chunks automaticamente:
+  - `1m`: ventanas de 8 dias.
+  - `5m`: ventanas de 14 dias.
+  - `15m`, `30m`, `1h`, `1d`: ventanas de 31 dias.
+- El usuario no necesita configurar flags adicionales para activar este comportamiento.
+- El proveedor por defecto en esta fase es Binance API (mercado cripto).
+
+## Cache local automatica
+
+- Las velas descargadas se persisten en disco en `.cache/market-data/binance`.
+- Si vuelves a ejecutar una estrategia con el mismo `symbol` + `interval`, el sistema reutiliza los chunks ya guardados y solo descarga los huecos faltantes.
+- Esto reduce tiempo de ejecucion y numero de llamadas remotas en pruebas repetidas.
+
 ## Ejemplo sin SL/TP
 
 ```bash

@@ -10,7 +10,7 @@
 
 - `src/domain`: entidades y contratos de estrategia
 - `src/application`: puertos y casos de uso
-- `src/infrastructure`: adaptadores externos (Yahoo, estrategias concretas)
+- `src/infrastructure`: adaptadores externos (Binance, Yahoo legacy, estrategias concretas)
 - `src/interfaces`: CLI interactivo y por flags
 - `src/shared`: validacion y utilidades compartidas
 - Las salidas de riesgo se modelan como subestrategias paralelas de `stop loss` y `take profit`, separadas de la estrategia principal de entrada.
@@ -19,7 +19,7 @@
 
 - Backtest para `symbol`, `period`, `interval`, `strategy`
 - Estrategia `sma-crossover`
-- Proveedor de datos Yahoo Finance
+- Proveedor de datos Binance API (default, cripto)
 - Reporte CLI estructurado por bloques con metricas de riesgo, retorno, costes, consistencia y score de estrategia
 
 ## Comandos clave

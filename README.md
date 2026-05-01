@@ -18,9 +18,20 @@ npm run dev -- backtest --symbol BTC-USD --period 6mo --interval 1d --strategy s
 - `npm run test:coverage` - ejecuta cobertura
 - `npm run lint` - ejecuta linter
 
+## Credenciales Binance (opcional)
+
+Puedes copiar `.env.example` a `.env` y configurar:
+
+```env
+BINANCE_API_KEY=tu_api_key
+BINANCE_API_BASE_URL=https://api.binance.com
+```
+
+La API key se envia como cabecera `X-MBX-APIKEY` para llamadas al proveedor Binance.
+
 ## V1 Scope
 
 - Backtest para un simbolo, periodo, temporalidad y estrategia
 - Estrategia inicial: SMA Crossover
-- Fuente de datos: Yahoo Finance
+- Fuente de datos por defecto: Binance API (cripto)
 - CLI interactivo y por flags

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "dotenv/config";
 import { Command } from "commander";
 import { runBacktest } from "./interfaces/cli/commands/backtest.js";
 import { renderBanner, error } from "./interfaces/cli/ui/theme.js";
