@@ -1,8 +1,7 @@
 import type {
   BacktestMetrics,
   EquityPoint,
-  Trade,
-  TradeExitType
+  Trade
 } from "../entities/Backtest.js";
 import type { Candle } from "../entities/Candle.js";
 import type {
@@ -11,12 +10,15 @@ import type {
 } from "../strategies/IExitManagement.js";
 import type { IStopLossStrategy } from "../strategies/IStopLossStrategy.js";
 import type { ITakeProfitStrategy } from "../strategies/ITakeProfitStrategy.js";
-import type { StrategySignal } from "../strategies/IStrategy.js";
+import type { PositionSide, StrategySignal } from "../strategies/IStrategy.js";
 
 interface Position {
+  side: PositionSide;
   entryPrice: number;
   entryTime: Date;
   entryIndex: number;
+  stopLossPrice?: number;
+  takeProfitPrice?: number;
 }
 
 export class BacktestCalculator {
@@ -52,6 +54,7 @@ export class BacktestCalculator {
       }
 
       const signal = signalMap.get(i);
+      let closedInCurrentCandle = false;
 
       if (position !== null && i > position.entryIndex) {
         const exitDecision = this.evaluateExitDecision(
@@ -67,14 +70,29 @@ export class BacktestCalculator {
           trades.push(trade);
           equity *= 1 + trade.returnPct / 100;
           position = null;
+          closedInCurrentCandle = true;
         }
       }
 
-      if (signal?.action === "buy" && position === null) {
+      if (!closedInCurrentCandle && position === null && this.shouldOpenLong(signal)) {
         position = {
-          entryPrice: candle.close,
+          side: "long",
+          entryPrice: signal?.entryPrice ?? candle.close,
           entryTime: candle.timestamp,
-          entryIndex: i
+          entryIndex: i,
+          stopLossPrice: signal?.stopLossPrice,
+          takeProfitPrice: signal?.takeProfitPrice
+        };
+      }
+
+      if (!closedInCurrentCandle && position === null && this.shouldOpenShort(signal)) {
+        position = {
+          side: "short",
+          entryPrice: signal?.entryPrice ?? candle.close,
+          entryTime: candle.timestamp,
+          entryIndex: i,
+          stopLossPrice: signal?.stopLossPrice,
+          takeProfitPrice: signal?.takeProfitPrice
         };
       }
 
@@ -120,11 +138,24 @@ export class BacktestCalculator {
   ): ExitDecision | null {
     const context: ExitEvaluationContext = {
       position: {
+        side: position.side,
         entryPrice: position.entryPrice,
         entryTime: position.entryTime
       },
       candle
     };
+
+    const signalExitPrice = signal?.entryPrice ?? candle.close;
+
+    const fixedStopLossExit = this.evaluateFixedStopLoss(position, candle);
+    if (fixedStopLossExit !== null) {
+      return fixedStopLossExit;
+    }
+
+    const fixedTakeProfitExit = this.evaluateFixedTakeProfit(position, candle);
+    if (fixedTakeProfitExit !== null) {
+      return fixedTakeProfitExit;
+    }
 
     const stopLossExit = stopLossStrategy?.evaluate(context) ?? null;
     if (stopLossExit !== null) {
@@ -136,9 +167,12 @@ export class BacktestCalculator {
       return takeProfitExit;
     }
 
-    if (signal?.action === "sell") {
+    if (
+      (position.side === "long" && signal?.action === "sell") ||
+      (position.side === "short" && signal?.action === "buy")
+    ) {
       return {
-        exitPrice: candle.close,
+        exitPrice: signalExitPrice,
         exitType: "signal"
       };
     }
@@ -151,16 +185,80 @@ export class BacktestCalculator {
     candle: Candle,
     exitDecision: ExitDecision
   ): Trade {
-    const grossReturn = exitDecision.exitPrice / position.entryPrice - 1;
+    const grossReturn =
+      position.side === "long"
+        ? exitDecision.exitPrice / position.entryPrice - 1
+        : position.entryPrice / exitDecision.exitPrice - 1;
     const netReturn = grossReturn - this.commissionRate * 2;
 
     return {
+      side: position.side,
       entryTime: position.entryTime,
       exitTime: candle.timestamp,
       entryPrice: position.entryPrice,
       exitPrice: exitDecision.exitPrice,
       returnPct: Number((netReturn * 100).toFixed(4)),
       exitType: exitDecision.exitType
+    };
+  }
+
+  private shouldOpenLong(signal: StrategySignal | undefined): boolean {
+    if (!signal) {
+      return false;
+    }
+
+    if (signal.entrySide) {
+      return signal.entrySide === "long" && signal.action === "buy";
+    }
+
+    return signal.action === "buy";
+  }
+
+  private shouldOpenShort(signal: StrategySignal | undefined): boolean {
+    if (!signal || !signal.entrySide) {
+      return false;
+    }
+
+    return signal.entrySide === "short" && signal.action === "sell";
+  }
+
+  private evaluateFixedStopLoss(position: Position, candle: Candle): ExitDecision | null {
+    if (position.stopLossPrice === undefined) {
+      return null;
+    }
+
+    const touched =
+      position.side === "long"
+        ? candle.low <= position.stopLossPrice
+        : candle.high >= position.stopLossPrice;
+
+    if (!touched) {
+      return null;
+    }
+
+    return {
+      exitPrice: Number(position.stopLossPrice.toFixed(4)),
+      exitType: "stop-loss"
+    };
+  }
+
+  private evaluateFixedTakeProfit(position: Position, candle: Candle): ExitDecision | null {
+    if (position.takeProfitPrice === undefined) {
+      return null;
+    }
+
+    const touched =
+      position.side === "long"
+        ? candle.high >= position.takeProfitPrice
+        : candle.low <= position.takeProfitPrice;
+
+    if (!touched) {
+      return null;
+    }
+
+    return {
+      exitPrice: Number(position.takeProfitPrice.toFixed(4)),
+      exitType: "take-profit"
     };
   }
 

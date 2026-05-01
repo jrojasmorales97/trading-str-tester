@@ -32,6 +32,6 @@ La API key se envia como cabecera `X-MBX-APIKEY` para llamadas al proveedor Bina
 ## V1 Scope
 
 - Backtest para un simbolo, periodo, temporalidad y estrategia
-- Estrategia inicial: SMA Crossover
+- Estrategias disponibles: `sma-crossover`, `rsi-ema`, `break-reentry-h4-range`
 - Fuente de datos por defecto: Binance API (cripto)
 - CLI interactivo y por flags

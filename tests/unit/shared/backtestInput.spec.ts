@@ -100,4 +100,13 @@ describe("BacktestRequestSchema", () => {
 
     expect(result.strategy).toBe("rsi-ema");
   });
+
+  it("acepta break-reentry-h4-range como estrategia valida", () => {
+    const result = BacktestRequestSchema.parse({
+      ...validBase,
+      strategy: "break-reentry-h4-range"
+    });
+
+    expect(result.strategy).toBe("break-reentry-h4-range");
+  });
 });

@@ -11,7 +11,7 @@ Permitir ejecucion scriptable sin prompts interactivos.
 | `--symbol` | string | Simbolo del activo. Ej: `BTC-USD` |
 | `--period` | string | Periodo de datos. Ej: `6mo`, `1y`, `30d` |
 | `--interval` | string | Temporalidad. Valores: `1d`, `1h`, `30m`, `15m`, `5m`, `1m` |
-| `--strategy` | string | Estrategia de entrada. Valores: `sma-crossover` |
+| `--strategy` | string | Estrategia de entrada. Valores: `sma-crossover`, `rsi-ema`, `break-reentry-h4-range` |
 | `--short-window` | number | Ventana corta SMA |
 | `--long-window` | number | Ventana larga SMA |
 | `--stop-loss-strategy` | string | Estrategia de stop loss paralela. Valores: `fixed-pct` |
@@ -39,6 +39,12 @@ Permitir ejecucion scriptable sin prompts interactivos.
 
 ```bash
 npx tsx src/index.ts backtest --symbol BTC-USD --period 6mo --interval 1d --strategy sma-crossover --short-window 10 --long-window 30
+```
+
+## Ejemplo break & reentry H4
+
+```bash
+npx tsx src/index.ts backtest --symbol BTC-USD --period 1mo --interval 1h --strategy break-reentry-h4-range
 ```
 
 ## Ejemplo con stop loss y take profit

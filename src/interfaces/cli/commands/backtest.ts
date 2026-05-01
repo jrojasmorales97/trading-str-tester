@@ -25,6 +25,7 @@ export interface BacktestCliOptions {
   rsiPeriod?: number;
   rsiOversold?: number;
   rsiOverbought?: number;
+  // break-reentry-h4-range params
   // exit sub-strategies
   stopLossStrategy?: string;
   stopLossPercent?: number;
@@ -91,6 +92,8 @@ function printEquivalentCommand(input: BacktestRequest): void {
     cmdParts.push(`--rsi-period ${params["rsiPeriod"] ?? 14}`);
     cmdParts.push(`--rsi-oversold ${params["oversold"] ?? 30}`);
     cmdParts.push(`--rsi-overbought ${params["overbought"] ?? 70}`);
+  } else if (input.strategy === "break-reentry-h4-range") {
+    // no additional params in V1
   }
 
   if (input.stopLossStrategy) {
@@ -218,7 +221,7 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       type: "list",
       name: "strategy",
       message: "Strategy",
-      choices: ["sma-crossover", "rsi-ema"],
+      choices: ["sma-crossover", "rsi-ema", "break-reentry-h4-range"],
       default: options.strategy ?? "sma-crossover"
     }
   ]);
@@ -353,17 +356,19 @@ function buildRequest(input: {
           oversold: input.rsiOversold,
           overbought: input.rsiOverbought
         }
-      : {
-          shortWindow: input.shortWindow,
-          longWindow: input.longWindow
-        };
+      : input.strategy === "sma-crossover"
+        ? {
+            shortWindow: input.shortWindow,
+            longWindow: input.longWindow
+          }
+        : {};
 
   return {
     symbol: input.symbol,
     period: input.period,
     interval: input.interval,
     strategy: input.strategy,
-    strategyParams,
+    ...(Object.keys(strategyParams).length > 0 ? { strategyParams } : {}),
     stopLossStrategy: input.stopLossStrategy,
     stopLossParams:
       input.stopLossStrategy && input.stopLossPercent !== undefined

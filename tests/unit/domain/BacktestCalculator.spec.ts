@@ -62,6 +62,30 @@ describe("BacktestCalculator", () => {
     expect(result.trades[0]?.exitType).toBe("end-of-backtest");
   });
 
+  it("abre y cierra posicion short cuando la senal declara entrySide short", () => {
+    const calculator = new BacktestCalculator(1000, 0);
+    const candles = customCandles([
+      { close: 100, open: 100 },
+      { close: 98, open: 99 },
+      { close: 95, open: 96 }
+    ]);
+    const signals: StrategySignal[] = [
+      { index: 1, action: "sell", entrySide: "short", entryPrice: 99 },
+      { index: 2, action: "buy", entryPrice: 96 }
+    ];
+
+    const result = calculator.run(candles, signals);
+
+    expect(result.trades).toHaveLength(1);
+    expect(result.trades[0]).toMatchObject({
+      side: "short",
+      entryPrice: 99,
+      exitPrice: 96,
+      exitType: "signal"
+    });
+    expect(result.trades[0]?.returnPct).toBeCloseTo(3.125, 3);
+  });
+
   describe("stop loss y take profit", () => {
     it("cierra por stop loss antes que por senal de salida", () => {
       const calculator = new BacktestCalculator(1000, 0);
@@ -133,6 +157,38 @@ describe("BacktestCalculator", () => {
         signals,
         new FixedPercentStopLossStrategy(2),
         new FixedPercentTakeProfitStrategy(5)
+      );
+
+      expect(result.trades).toHaveLength(1);
+      expect(result.trades[0]).toMatchObject({
+        exitPrice: 98,
+        exitType: "stop-loss"
+      });
+    });
+
+    it("usa stop y take de la senal antes de estrategias externas", () => {
+      const calculator = new BacktestCalculator(1000, 0);
+      const candles = customCandles([
+        { close: 100, open: 100 },
+        { close: 100, open: 100 },
+        { close: 106, high: 110, low: 97 }
+      ]);
+      const signals: StrategySignal[] = [
+        {
+          index: 1,
+          action: "buy",
+          entrySide: "long",
+          entryPrice: 100,
+          stopLossPrice: 98,
+          takeProfitPrice: 106
+        }
+      ];
+
+      const result = calculator.run(
+        candles,
+        signals,
+        new FixedPercentStopLossStrategy(10),
+        new FixedPercentTakeProfitStrategy(20)
       );
 
       expect(result.trades).toHaveLength(1);

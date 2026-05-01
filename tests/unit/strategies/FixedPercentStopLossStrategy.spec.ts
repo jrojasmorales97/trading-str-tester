@@ -20,6 +20,7 @@ describe("FixedPercentStopLossStrategy", () => {
 
     const exit = strategy.evaluate({
       position: {
+        side: "long",
         entryPrice: 100,
         entryTime: new Date(2024, 0, 1)
       },
@@ -37,6 +38,7 @@ describe("FixedPercentStopLossStrategy", () => {
 
     const exit = strategy.evaluate({
       position: {
+        side: "long",
         entryPrice: 100,
         entryTime: new Date(2024, 0, 1)
       },
@@ -44,6 +46,24 @@ describe("FixedPercentStopLossStrategy", () => {
     });
 
     expect(exit).toBeNull();
+  });
+
+  it("dispara salida en short cuando el high toca el stop", () => {
+    const strategy = new FixedPercentStopLossStrategy(2);
+
+    const exit = strategy.evaluate({
+      position: {
+        side: "short",
+        entryPrice: 100,
+        entryTime: new Date(2024, 0, 1)
+      },
+      candle: buildCandle({ high: 102.1 })
+    });
+
+    expect(exit).toEqual({
+      exitPrice: 102,
+      exitType: "stop-loss"
+    });
   });
 
   it("falla si el porcentaje no es positivo", () => {

@@ -19,7 +19,11 @@ program
   .option("-s, --symbol <symbol>", "Simbolo. Ej: BTC-USD")
   .option("-p, --period <period>", "Periodo. Ej: 6mo, 1y, 30d")
   .option("-i, --interval <interval>", "Temporalidad. Ej: 1d, 1h, 30m, 15m")
-  .option("--strategy <strategy>", "Estrategia a ejecutar", "sma-crossover")
+  .option(
+    "--strategy <strategy>",
+    "Estrategia a ejecutar. Valores: sma-crossover, rsi-ema, break-reentry-h4-range",
+    "sma-crossover"
+  )
   .option("--short-window <number>", "Ventana corta SMA", Number)
   .option("--long-window <number>", "Ventana larga SMA", Number)
   .option("--ema-period <number>", "Periodo EMA para rsi-ema", Number)

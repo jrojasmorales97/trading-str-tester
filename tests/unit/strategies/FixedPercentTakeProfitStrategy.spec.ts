@@ -20,6 +20,7 @@ describe("FixedPercentTakeProfitStrategy", () => {
 
     const exit = strategy.evaluate({
       position: {
+        side: "long",
         entryPrice: 100,
         entryTime: new Date(2024, 0, 1)
       },
@@ -37,6 +38,7 @@ describe("FixedPercentTakeProfitStrategy", () => {
 
     const exit = strategy.evaluate({
       position: {
+        side: "long",
         entryPrice: 100,
         entryTime: new Date(2024, 0, 1)
       },
@@ -44,6 +46,24 @@ describe("FixedPercentTakeProfitStrategy", () => {
     });
 
     expect(exit).toBeNull();
+  });
+
+  it("dispara salida en short cuando el low toca el objetivo", () => {
+    const strategy = new FixedPercentTakeProfitStrategy(5);
+
+    const exit = strategy.evaluate({
+      position: {
+        side: "short",
+        entryPrice: 100,
+        entryTime: new Date(2024, 0, 1)
+      },
+      candle: buildCandle({ low: 94.8 })
+    });
+
+    expect(exit).toEqual({
+      exitPrice: 95,
+      exitType: "take-profit"
+    });
   });
 
   it("falla si el porcentaje no es positivo", () => {

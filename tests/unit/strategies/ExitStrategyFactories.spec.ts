@@ -74,6 +74,14 @@ describe("StrategyFactory", () => {
     expect(strategy.name).toBe("rsi-ema");
   });
 
+  it("crea break-reentry-h4-range", () => {
+    const factory = new StrategyFactory();
+    const strategy = factory.create("break-reentry-h4-range");
+
+    expect(strategy.name).toBe("break-reentry-h4-range");
+    expect(factory.supportedStrategies()).toContain("break-reentry-h4-range");
+  });
+
   it("falla con estrategia de entrada no soportada", () => {
     const factory = new StrategyFactory();
 

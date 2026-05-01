@@ -191,7 +191,10 @@ function computeCostBreakdown(
   let feesAmount = 0;
 
   for (const trade of trades) {
-    const grossReturn = trade.exitPrice / trade.entryPrice - 1;
+    const grossReturn =
+      trade.side === "short"
+        ? trade.entryPrice / trade.exitPrice - 1
+        : trade.exitPrice / trade.entryPrice - 1;
     const netReturn = trade.returnPct / 100;
 
     const grossTradePnl = equityBefore * grossReturn;

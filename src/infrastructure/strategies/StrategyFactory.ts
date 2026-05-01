@@ -1,5 +1,6 @@
 import type { IStrategyFactory } from "../../application/ports/IStrategyFactory.js";
 import type { IStrategy } from "../../domain/strategies/IStrategy.js";
+import { BreakReentryH4RangeStrategy } from "./BreakReentryH4RangeStrategy.js";
 import { RsiEmaStrategy } from "./RsiEmaStrategy.js";
 import { SmaCrossoverStrategy } from "./SmaCrossoverStrategy.js";
 
@@ -19,10 +20,14 @@ export class StrategyFactory implements IStrategyFactory {
       return new RsiEmaStrategy(emaPeriod, rsiPeriod, oversold, overbought);
     }
 
+    if (name === "break-reentry-h4-range") {
+      return new BreakReentryH4RangeStrategy();
+    }
+
     throw new Error(`Estrategia no soportada: ${name}`);
   }
 
   supportedStrategies(): string[] {
-    return ["sma-crossover", "rsi-ema"];
+    return ["sma-crossover", "rsi-ema", "break-reentry-h4-range"];
   }
 }

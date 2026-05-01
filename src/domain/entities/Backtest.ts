@@ -1,4 +1,5 @@
 import type { Candle } from "./Candle.js";
+import type { PositionSide } from "../strategies/IStrategy.js";
 
 export type TradeExitType =
   | "signal"
@@ -19,6 +20,7 @@ export interface BacktestRequest {
 }
 
 export interface Trade {
+  side: PositionSide;
   entryTime: Date;
   exitTime: Date;
   entryPrice: number;

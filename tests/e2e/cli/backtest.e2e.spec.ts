@@ -46,6 +46,21 @@ const fakeRsiEmaStrategyFactory: IStrategyFactory = {
   }
 };
 
+const fakeBreakReentryStrategyFactory: IStrategyFactory = {
+  create() {
+    return {
+      name: "break-reentry-h4-range",
+      generateSignals: () => [
+        { index: 30, action: "buy" as const },
+        { index: 90, action: "sell" as const }
+      ]
+    };
+  },
+  supportedStrategies() {
+    return ["break-reentry-h4-range"];
+  }
+};
+
 describe("CLI backtest", () => {
   it("ejecuta en modo flags con sma-crossover sin lanzar error", async () => {
     await expect(
@@ -81,6 +96,20 @@ describe("CLI backtest", () => {
       }, {
         marketDataProvider: fakeProvider,
         strategyFactory: fakeRsiEmaStrategyFactory
+      })
+    ).resolves.not.toThrow();
+  });
+
+  it("ejecuta en modo flags con break-reentry-h4-range sin lanzar error", async () => {
+    await expect(
+      runBacktest({
+        symbol: "BTC-USD",
+        period: "6mo",
+        interval: "1h",
+        strategy: "break-reentry-h4-range"
+      }, {
+        marketDataProvider: fakeProvider,
+        strategyFactory: fakeBreakReentryStrategyFactory
       })
     ).resolves.not.toThrow();
   });

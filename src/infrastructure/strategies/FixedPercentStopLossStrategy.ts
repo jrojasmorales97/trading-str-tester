@@ -11,9 +11,17 @@ export class FixedPercentStopLossStrategy implements IStopLossStrategy {
   }
 
   evaluate(context: ExitEvaluationContext): ExitDecision | null {
-    const stopPrice = context.position.entryPrice * (1 - this.percent / 100);
+    const stopPrice =
+      context.position.side === "long"
+        ? context.position.entryPrice * (1 - this.percent / 100)
+        : context.position.entryPrice * (1 + this.percent / 100);
 
-    if (context.candle.low > stopPrice) {
+    const isTouched =
+      context.position.side === "long"
+        ? context.candle.low <= stopPrice
+        : context.candle.high >= stopPrice;
+
+    if (!isTouched) {
       return null;
     }
 

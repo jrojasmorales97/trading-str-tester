@@ -11,9 +11,17 @@ export class FixedPercentTakeProfitStrategy implements ITakeProfitStrategy {
   }
 
   evaluate(context: ExitEvaluationContext): ExitDecision | null {
-    const targetPrice = context.position.entryPrice * (1 + this.percent / 100);
+    const targetPrice =
+      context.position.side === "long"
+        ? context.position.entryPrice * (1 + this.percent / 100)
+        : context.position.entryPrice * (1 - this.percent / 100);
 
-    if (context.candle.high < targetPrice) {
+    const isTouched =
+      context.position.side === "long"
+        ? context.candle.high >= targetPrice
+        : context.candle.low <= targetPrice;
+
+    if (!isTouched) {
       return null;
     }
 
