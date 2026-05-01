@@ -43,17 +43,14 @@ Parametros opcionales:
 
 ## Riesgo y salidas
 
-El motor soporta dos capas de salida:
+El motor soporta niveles de salida definidos por la estrategia:
 
 - Niveles fijos por senal (`stopLossPrice` y `takeProfitPrice`) definidos por la estrategia.
-- Subestrategias globales opcionales (`fixed-pct`) para otros setups.
 
 La prioridad de salida es:
 1. Stop loss del setup.
 2. Take profit del setup.
-3. Stop loss subestrategia.
-4. Take profit subestrategia.
-5. Senal opuesta.
+3. Senal opuesta.
 
 ## Comando de ejemplo
 

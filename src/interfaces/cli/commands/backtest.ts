@@ -2,13 +2,9 @@ import inquirer from "inquirer";
 import type { BacktestRequest } from "../../../domain/entities/Backtest.js";
 import { BacktestStrategyUseCase } from "../../../application/use-cases/BacktestStrategy.js";
 import type { IMarketDataProvider } from "../../../application/ports/IMarketDataProvider.js";
-import type { IStopLossStrategyFactory } from "../../../application/ports/IStopLossStrategyFactory.js";
 import type { IStrategyFactory } from "../../../application/ports/IStrategyFactory.js";
-import type { ITakeProfitStrategyFactory } from "../../../application/ports/ITakeProfitStrategyFactory.js";
 import { BinanceMarketDataProvider } from "../../../infrastructure/data/BinanceMarketDataProvider.js";
-import { StopLossStrategyFactory } from "../../../infrastructure/strategies/StopLossStrategyFactory.js";
 import { StrategyFactory } from "../../../infrastructure/strategies/StrategyFactory.js";
-import { TakeProfitStrategyFactory } from "../../../infrastructure/strategies/TakeProfitStrategyFactory.js";
 import { printBacktestReport } from "../ui/report.js";
 import {
   generateGraphicReport,
@@ -33,11 +29,6 @@ export interface BacktestCliOptions {
   minBreakoutAtr?: number;
   stopBufferAtr?: number;
   atrPeriod?: number;
-  // exit sub-strategies
-  stopLossStrategy?: string;
-  stopLossPercent?: number;
-  takeProfitStrategy?: string;
-  takeProfitPercent?: number;
   graphic?: boolean;
   graphicOutput?: string;
 }
@@ -45,8 +36,6 @@ export interface BacktestCliOptions {
 export interface BacktestDependencies {
   marketDataProvider?: IMarketDataProvider;
   strategyFactory?: IStrategyFactory;
-  stopLossStrategyFactory?: IStopLossStrategyFactory;
-  takeProfitStrategyFactory?: ITakeProfitStrategyFactory;
   onGraphicReportGenerated?: (payload: {
     filePath: string;
     fileUrl: string;
@@ -80,9 +69,7 @@ export async function runBacktest(
 
   const useCase = new BacktestStrategyUseCase(
     dependencies.marketDataProvider ?? new BinanceMarketDataProvider(),
-    dependencies.strategyFactory ?? new StrategyFactory(),
-    dependencies.stopLossStrategyFactory ?? new StopLossStrategyFactory(),
-    dependencies.takeProfitStrategyFactory ?? new TakeProfitStrategyFactory()
+    dependencies.strategyFactory ?? new StrategyFactory()
   );
 
   const spinner = new Spinner();
@@ -118,8 +105,6 @@ export async function runBacktest(
 
 function printEquivalentCommand(input: BacktestRequest): void {
   const params = input.strategyParams ?? {};
-  const stopLossPercent = input.stopLossParams?.["percent"];
-  const takeProfitPercent = input.takeProfitParams?.["percent"];
 
   const cmdParts = [
     "npx tsx src/index.ts backtest",
@@ -141,19 +126,6 @@ function printEquivalentCommand(input: BacktestRequest): void {
     cmdParts.push(`--min-breakout-atr ${params["minBreakoutAtr"] ?? 0.2}`);
     cmdParts.push(`--stop-buffer-atr ${params["stopBufferAtr"] ?? 0.15}`);
     cmdParts.push(`--atr-period ${params["atrPeriod"] ?? 14}`);
-  }
-
-  if (input.stopLossStrategy) {
-    cmdParts.push(`--stop-loss-strategy ${input.stopLossStrategy}`);
-  }
-  if (stopLossPercent !== undefined) {
-    cmdParts.push(`--stop-loss-percent ${stopLossPercent}`);
-  }
-  if (input.takeProfitStrategy) {
-    cmdParts.push(`--take-profit-strategy ${input.takeProfitStrategy}`);
-  }
-  if (takeProfitPercent !== undefined) {
-    cmdParts.push(`--take-profit-percent ${takeProfitPercent}`);
   }
 
   console.log(`\n  ${dim("Equivalent command:")}`);
@@ -236,11 +208,7 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       rsiOverbought: options.rsiOverbought ?? 70,
       minBreakoutAtr: options.minBreakoutAtr ?? 0.2,
       stopBufferAtr: options.stopBufferAtr ?? 0.15,
-      atrPeriod: options.atrPeriod ?? 14,
-      stopLossStrategy: normalizeOptionalStrategy(options.stopLossStrategy),
-      stopLossPercent: options.stopLossPercent,
-      takeProfitStrategy: normalizeOptionalStrategy(options.takeProfitStrategy),
-      takeProfitPercent: options.takeProfitPercent
+      atrPeriod: options.atrPeriod ?? 14
     });
   }
 
@@ -336,32 +304,6 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
     });
   }
 
-  const stopLossStrategy = await selectOptionalStrategy({
-    message: "Stop loss",
-    defaultValue: options.stopLossStrategy
-  });
-  const stopLossPercent =
-    stopLossStrategy === "fixed-pct"
-      ? await selectOrNumber({
-          message: "Stop loss %",
-          choices: [1, 2, 3, 5],
-          defaultValue: options.stopLossPercent ?? 2
-        })
-      : undefined;
-
-  const takeProfitStrategy = await selectOptionalStrategy({
-    message: "Take profit",
-    defaultValue: options.takeProfitStrategy
-  });
-  const takeProfitPercent =
-    takeProfitStrategy === "fixed-pct"
-      ? await selectOrNumber({
-          message: "Take profit %",
-          choices: [2, 3, 5, 8, 10],
-          defaultValue: options.takeProfitPercent ?? 5
-        })
-      : undefined;
-
   return buildRequest({
     symbol,
     period,
@@ -375,33 +317,8 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
     rsiOverbought,
     minBreakoutAtr,
     stopBufferAtr,
-    atrPeriod,
-    stopLossStrategy,
-    stopLossPercent,
-    takeProfitStrategy,
-    takeProfitPercent
+    atrPeriod
   });
-}
-
-function normalizeOptionalStrategy(value?: string): "fixed-pct" | undefined {
-  return value === "fixed-pct" ? value : undefined;
-}
-
-async function selectOptionalStrategy(opts: {
-  message: string;
-  defaultValue?: string;
-}): Promise<"fixed-pct" | undefined> {
-  const { selected } = await inquirer.prompt<{ selected: string }>([
-    {
-      type: "list",
-      name: "selected",
-      message: opts.message,
-      choices: ["none", "fixed-pct"],
-      default: opts.defaultValue === "fixed-pct" ? "fixed-pct" : "none"
-    }
-  ]);
-
-  return selected === "fixed-pct" ? "fixed-pct" : undefined;
 }
 
 function buildRequest(input: {
@@ -418,10 +335,6 @@ function buildRequest(input: {
   minBreakoutAtr: number;
   stopBufferAtr: number;
   atrPeriod: number;
-  stopLossStrategy?: "fixed-pct";
-  stopLossPercent?: number;
-  takeProfitStrategy?: "fixed-pct";
-  takeProfitPercent?: number;
 }): BacktestRequest {
   const strategyParams: Record<string, number> =
     input.strategy === "rsi-ema"
@@ -449,16 +362,6 @@ function buildRequest(input: {
     period: input.period,
     interval: input.interval,
     strategy: input.strategy,
-    ...(Object.keys(strategyParams).length > 0 ? { strategyParams } : {}),
-    stopLossStrategy: input.stopLossStrategy,
-    stopLossParams:
-      input.stopLossStrategy && input.stopLossPercent !== undefined
-        ? { percent: input.stopLossPercent }
-        : undefined,
-    takeProfitStrategy: input.takeProfitStrategy,
-    takeProfitParams:
-      input.takeProfitStrategy && input.takeProfitPercent !== undefined
-        ? { percent: input.takeProfitPercent }
-        : undefined
+    ...(Object.keys(strategyParams).length > 0 ? { strategyParams } : {})
   };
 }

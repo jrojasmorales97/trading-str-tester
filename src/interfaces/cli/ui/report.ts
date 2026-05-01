@@ -64,24 +64,6 @@ function fmtDurationDays(days: number): string {
   return `${fmtNum(days, 2)} ${dim("days")}`;
 }
 
-function formatExitStrategyConfig(
-  name?: string,
-  params?: Record<string, number>
-): string {
-  if (!name) {
-    return dim("none");
-  }
-
-  const paramsStr =
-    params && Object.keys(params).length > 0
-      ? Object.entries(params)
-          .map(([key, value]) => `${dim(key + "=")}${chalk.white(String(value))}`)
-          .join("  ")
-      : dim("(defaults)");
-
-  return `${accent(name)}  ${paramsStr}`;
-}
-
 // ── Math helpers ──────────────────────────────────────────────────────────────
 
 function mean(values: number[]): number {
@@ -486,14 +468,6 @@ export function printBacktestReport(result: BacktestResult): void {
           .map(([k, v]) => `${dim(k + "=")}${chalk.white(String(v))}`)
           .join("  ")
       : dim("(defaults)");
-  const stopLossConfig = formatExitStrategyConfig(
-    request.stopLossStrategy,
-    request.stopLossParams
-  );
-  const takeProfitConfig = formatExitStrategyConfig(
-    request.takeProfitStrategy,
-    request.takeProfitParams
-  );
 
   const runDate = new Date().toISOString().slice(0, 10);
 
@@ -646,8 +620,6 @@ export function printBacktestReport(result: BacktestResult): void {
   console.log(row("Interval", chalk.white(request.interval)));
   console.log(row("Strategy", accent(request.strategy)));
   console.log(row("Params", paramsStr));
-  console.log(row("Stop Loss", stopLossConfig));
-  console.log(row("Take Profit", takeProfitConfig));
   console.log(row("Run Date", chalk.white(runDate)));
   console.log(row("Data Range", dataRange));
   console.log(row("Candles", chalk.white(String(candles.length))));

@@ -1,16 +1,16 @@
 import type {
   BacktestMetrics,
   EquityPoint,
-  Trade
+  Trade,
+  TradeExitType
 } from "../entities/Backtest.js";
 import type { Candle } from "../entities/Candle.js";
-import type {
-  ExitDecision,
-  ExitEvaluationContext
-} from "../strategies/IExitManagement.js";
-import type { IStopLossStrategy } from "../strategies/IStopLossStrategy.js";
-import type { ITakeProfitStrategy } from "../strategies/ITakeProfitStrategy.js";
 import type { PositionSide, StrategySignal } from "../strategies/IStrategy.js";
+
+interface ExitDecision {
+  exitPrice: number;
+  exitType: TradeExitType;
+}
 
 interface Position {
   side: PositionSide;
@@ -29,9 +29,7 @@ export class BacktestCalculator {
 
   run(
     candles: Candle[],
-    signals: StrategySignal[],
-    stopLossStrategy?: IStopLossStrategy,
-    takeProfitStrategy?: ITakeProfitStrategy
+    signals: StrategySignal[]
   ): {
     trades: Trade[];
     equityCurve: EquityPoint[];
@@ -57,13 +55,7 @@ export class BacktestCalculator {
       let closedInCurrentCandle = false;
 
       if (position !== null && i > position.entryIndex) {
-        const exitDecision = this.evaluateExitDecision(
-          position,
-          candle,
-          signal,
-          stopLossStrategy,
-          takeProfitStrategy
-        );
+        const exitDecision = this.evaluateExitDecision(position, candle, signal);
 
         if (exitDecision !== null) {
           const trade = this.closePosition(position, candle, exitDecision);
@@ -80,8 +72,8 @@ export class BacktestCalculator {
           entryPrice: signal?.entryPrice ?? candle.close,
           entryTime: candle.timestamp,
           entryIndex: i,
-          stopLossPrice: signal?.stopLossPrice,
-          takeProfitPrice: signal?.takeProfitPrice
+          ...(signal?.stopLossPrice !== undefined && { stopLossPrice: signal.stopLossPrice }),
+          ...(signal?.takeProfitPrice !== undefined && { takeProfitPrice: signal.takeProfitPrice })
         };
       }
 
@@ -91,8 +83,8 @@ export class BacktestCalculator {
           entryPrice: signal?.entryPrice ?? candle.close,
           entryTime: candle.timestamp,
           entryIndex: i,
-          stopLossPrice: signal?.stopLossPrice,
-          takeProfitPrice: signal?.takeProfitPrice
+          ...(signal?.stopLossPrice !== undefined && { stopLossPrice: signal.stopLossPrice }),
+          ...(signal?.takeProfitPrice !== undefined && { takeProfitPrice: signal.takeProfitPrice })
         };
       }
 
@@ -132,45 +124,26 @@ export class BacktestCalculator {
   private evaluateExitDecision(
     position: Position,
     candle: Candle,
-    signal: StrategySignal | undefined,
-    stopLossStrategy?: IStopLossStrategy,
-    takeProfitStrategy?: ITakeProfitStrategy
+    signal: StrategySignal | undefined
   ): ExitDecision | null {
-    const context: ExitEvaluationContext = {
-      position: {
-        side: position.side,
-        entryPrice: position.entryPrice,
-        entryTime: position.entryTime
-      },
-      candle
-    };
-
-    const signalExitPrice = signal?.entryPrice ?? candle.close;
-
+    // Prioridad 1: Signal-level stop loss
     const fixedStopLossExit = this.evaluateFixedStopLoss(position, candle);
     if (fixedStopLossExit !== null) {
       return fixedStopLossExit;
     }
 
+    // Prioridad 2: Signal-level take profit
     const fixedTakeProfitExit = this.evaluateFixedTakeProfit(position, candle);
     if (fixedTakeProfitExit !== null) {
       return fixedTakeProfitExit;
     }
 
-    const stopLossExit = stopLossStrategy?.evaluate(context) ?? null;
-    if (stopLossExit !== null) {
-      return stopLossExit;
-    }
-
-    const takeProfitExit = takeProfitStrategy?.evaluate(context) ?? null;
-    if (takeProfitExit !== null) {
-      return takeProfitExit;
-    }
-
+    // Prioridad 3: Señal opuesta
     if (
       (position.side === "long" && signal?.action === "sell") ||
       (position.side === "short" && signal?.action === "buy")
     ) {
+      const signalExitPrice = signal?.entryPrice ?? candle.close;
       return {
         exitPrice: signalExitPrice,
         exitType: "signal"

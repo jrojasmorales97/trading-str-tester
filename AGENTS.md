@@ -13,7 +13,7 @@
 - `src/infrastructure`: adaptadores externos (Binance, Yahoo legacy, estrategias concretas)
 - `src/interfaces`: CLI interactivo y por flags
 - `src/shared`: validacion y utilidades compartidas
-- Las salidas de riesgo se modelan como subestrategias paralelas de `stop loss` y `take profit`, separadas de la estrategia principal de entrada.
+- El manejo de salidas de riesgo (stop loss y take profit) está integrado dentro de cada estrategia mediante campos opcionales en `StrategySignal` (stopLossPrice, takeProfitPrice).
 
 ## Funcionalidades actuales
 
@@ -45,7 +45,6 @@
 ## Extension segura
 
 - Agregar estrategias de entrada implementando `IStrategy`.
-- Agregar subestrategias de `stop loss` y `take profit` mediante sus contratos/fabricas dedicadas.
 - Agregar proveedores implementando `IMarketDataProvider`.
 - No acoplar CLI con infraestructura; usar caso de uso de aplicacion.
 - Mantener validaciones en capa shared/application.

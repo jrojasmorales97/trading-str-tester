@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BacktestCalculator } from "../../../src/domain/services/BacktestCalculator.js";
 import type { Candle } from "../../../src/domain/entities/Candle.js";
-import { FixedPercentStopLossStrategy } from "../../../src/infrastructure/strategies/FixedPercentStopLossStrategy.js";
-import { FixedPercentTakeProfitStrategy } from "../../../src/infrastructure/strategies/FixedPercentTakeProfitStrategy.js";
 import type { StrategySignal } from "../../../src/domain/strategies/IStrategy.js";
 
 function candlesFrom(values: number[], startDayOffset = 0): Candle[] {
@@ -96,14 +94,13 @@ describe("BacktestCalculator", () => {
         { close: 120 }
       ]);
       const signals: StrategySignal[] = [
-        { index: 1, action: "buy" },
+        { index: 1, action: "buy", stopLossPrice: 98 },
         { index: 3, action: "sell" }
       ];
 
       const result = calculator.run(
         candles,
-        signals,
-        new FixedPercentStopLossStrategy(2)
+        signals
       );
 
       expect(result.trades).toHaveLength(1);
@@ -122,15 +119,13 @@ describe("BacktestCalculator", () => {
         { close: 90 }
       ]);
       const signals: StrategySignal[] = [
-        { index: 1, action: "buy" },
+        { index: 1, action: "buy", stopLossPrice: 95, takeProfitPrice: 105 },
         { index: 3, action: "sell" }
       ];
 
       const result = calculator.run(
         candles,
-        signals,
-        undefined,
-        new FixedPercentTakeProfitStrategy(5)
+        signals
       );
 
       expect(result.trades).toHaveLength(1);
@@ -148,15 +143,13 @@ describe("BacktestCalculator", () => {
         { close: 101, high: 106, low: 97 }
       ]);
       const signals: StrategySignal[] = [
-        { index: 1, action: "buy" },
+        { index: 1, action: "buy", stopLossPrice: 98, takeProfitPrice: 105 },
         { index: 2, action: "sell" }
       ];
 
       const result = calculator.run(
         candles,
-        signals,
-        new FixedPercentStopLossStrategy(2),
-        new FixedPercentTakeProfitStrategy(5)
+        signals
       );
 
       expect(result.trades).toHaveLength(1);
@@ -186,9 +179,7 @@ describe("BacktestCalculator", () => {
 
       const result = calculator.run(
         candles,
-        signals,
-        new FixedPercentStopLossStrategy(10),
-        new FixedPercentTakeProfitStrategy(20)
+        signals
       );
 
       expect(result.trades).toHaveLength(1);

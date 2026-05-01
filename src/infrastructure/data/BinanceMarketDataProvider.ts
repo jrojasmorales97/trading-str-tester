@@ -218,7 +218,10 @@ export class BinanceMarketDataProvider implements IMarketDataProvider {
       options?.apiBaseUrl ??
       process.env.BINANCE_API_BASE_URL ??
       "https://api.binance.com";
-    this.apiKey = options?.apiKey ?? process.env.BINANCE_API_KEY;
+    const apiKeyValue = options?.apiKey || process.env.BINANCE_API_KEY;
+    if (apiKeyValue) {
+      this.apiKey = apiKeyValue;
+    }
   }
 
   private chunkPath(symbol: string, interval: SupportedInterval, chunkKey: string) {
@@ -310,9 +313,10 @@ export class BinanceMarketDataProvider implements IMarketDataProvider {
       limit: "1000"
     });
 
+    const requestInit: RequestInit = headers ? { headers } : {};
     const response = await this.fetchImpl(
       `${this.apiBaseUrl}/api/v3/klines?${query.toString()}`,
-      { headers }
+      requestInit
     );
 
     const payload = (await response.json()) as unknown;

@@ -17,10 +17,6 @@ Permitir ejecucion scriptable sin prompts interactivos.
 | `--min-breakout-atr` | number | Minimo de ruptura en multiplos de ATR para `break-reentry-h4-range` (default: `0.2`) |
 | `--stop-buffer-atr` | number | Buffer del stop en multiplos de ATR para `break-reentry-h4-range` (default: `0.15`) |
 | `--atr-period` | number | Periodo ATR para filtros/stop en `break-reentry-h4-range` (default: `14`) |
-| `--stop-loss-strategy` | string | Estrategia de stop loss paralela. Valores: `fixed-pct` |
-| `--stop-loss-percent` | number | Porcentaje para `fixed-pct` stop loss (ej: `2`) |
-| `--take-profit-strategy` | string | Estrategia de take profit paralela. Valores: `fixed-pct` |
-| `--take-profit-percent` | number | Porcentaje para `fixed-pct` take profit (ej: `5`) |
 | `--graphic` | boolean | Genera informe visual HTML con velas, senales e indicadores por estrategia |
 | `--graphic-output` | string | Ruta opcional para guardar el HTML generado |
 
@@ -54,22 +50,6 @@ npx tsx src/index.ts backtest --symbol BTC-USD --period 1mo --interval 1h --stra
 npx tsx src/index.ts backtest --symbol BTC-USD --period 1mo --interval 5m --strategy break-reentry-h4-range --min-breakout-atr 0.25 --stop-buffer-atr 0.2 --atr-period 14
 ```
 
-## Ejemplo con stop loss y take profit
-
-```bash
-npx tsx src/index.ts backtest \
-  --symbol BTC-USD \
-  --period 6mo \
-  --interval 1d \
-  --strategy sma-crossover \
-  --short-window 10 \
-  --long-window 30 \
-  --stop-loss-strategy fixed-pct \
-  --stop-loss-percent 2 \
-  --take-profit-strategy fixed-pct \
-  --take-profit-percent 5
-```
-
 ## Ejemplo con informe visual HTML
 
 ```bash
@@ -89,4 +69,4 @@ Con `--graphic` el sistema mantiene el reporte CLI y ademas:
 - imprime la ruta local y la URL `file://...`
 - intenta abrir automaticamente el reporte en el navegador por defecto
 
-> Si se configura `--stop-loss-strategy fixed-pct` es obligatorio pasar `--stop-loss-percent > 0`. Lo mismo para take profit.
+> Stop loss y take profit se definen directamente en la estrategia de entrada, no mediante flags paralelos.

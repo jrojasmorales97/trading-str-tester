@@ -17,10 +17,6 @@ export interface BacktestRequest {
   interval: string;
   strategy: string;
   strategyParams?: Record<string, number>;
-  stopLossStrategy?: string;
-  stopLossParams?: Record<string, number>;
-  takeProfitStrategy?: string;
-  takeProfitParams?: Record<string, number>;
 }
 
 export interface Trade {

@@ -1,9 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BacktestStrategyUseCase } from "../../../src/application/use-cases/BacktestStrategy.js";
 import type { IMarketDataProvider } from "../../../src/application/ports/IMarketDataProvider.js";
-import type { IStopLossStrategyFactory } from "../../../src/application/ports/IStopLossStrategyFactory.js";
 import type { IStrategyFactory } from "../../../src/application/ports/IStrategyFactory.js";
-import type { ITakeProfitStrategyFactory } from "../../../src/application/ports/ITakeProfitStrategyFactory.js";
 import type { Candle } from "../../../src/domain/entities/Candle.js";
 
 class FakeMarketDataProvider implements IMarketDataProvider {
@@ -27,28 +25,6 @@ class FakeStrategyFactory implements IStrategyFactory {
 
   supportedStrategies(): string[] {
     return ["sma-crossover"];
-  }
-}
-
-class FakeStopLossStrategyFactory implements IStopLossStrategyFactory {
-  readonly create = vi.fn(() => ({
-    name: "fixed-pct",
-    evaluate: () => null
-  }));
-
-  supportedStrategies(): string[] {
-    return ["fixed-pct"];
-  }
-}
-
-class FakeTakeProfitStrategyFactory implements ITakeProfitStrategyFactory {
-  readonly create = vi.fn(() => ({
-    name: "fixed-pct",
-    evaluate: () => null
-  }));
-
-  supportedStrategies(): string[] {
-    return ["fixed-pct"];
   }
 }
 
@@ -82,38 +58,6 @@ describe("BacktestStrategyUseCase", () => {
     expect(result.metrics.totalTrades).toBe(1);
     expect(result.visual?.strategyName).toBe("sma-crossover");
     expect(result.visual?.signals).toHaveLength(2);
-  });
-
-  it("preserva configuracion de stop loss y take profit en el request validado", async () => {
-    const stopLossFactory = new FakeStopLossStrategyFactory();
-    const takeProfitFactory = new FakeTakeProfitStrategyFactory();
-    const useCase = new BacktestStrategyUseCase(
-      new FakeMarketDataProvider(makeCandles(80)),
-      new FakeStrategyFactory(),
-      stopLossFactory,
-      takeProfitFactory
-    );
-
-    const result = await useCase.execute({
-      symbol: "BTC-USD",
-      period: "6mo",
-      interval: "1d",
-      strategy: "sma-crossover",
-      strategyParams: { shortWindow: 10, longWindow: 30 },
-      stopLossStrategy: "fixed-pct",
-      stopLossParams: { percent: 2 },
-      takeProfitStrategy: "fixed-pct",
-      takeProfitParams: { percent: 5 }
-    });
-
-    expect(stopLossFactory.create).toHaveBeenCalledWith("fixed-pct", { percent: 2 });
-    expect(takeProfitFactory.create).toHaveBeenCalledWith("fixed-pct", { percent: 5 });
-    expect(result.request).toMatchObject({
-      stopLossStrategy: "fixed-pct",
-      stopLossParams: { percent: 2 },
-      takeProfitStrategy: "fixed-pct",
-      takeProfitParams: { percent: 5 }
-    });
   });
 
   it("falla cuando no hay suficientes velas", async () => {

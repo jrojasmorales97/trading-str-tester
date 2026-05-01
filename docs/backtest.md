@@ -26,4 +26,3 @@ Permitir ejecutar un backtest seleccionando simbolo, periodo, temporalidad y est
 
 - Soporta posiciones `long` y `short`.
 - Soporta niveles de salida por trade (stop loss / take profit) definidos desde la estrategia de entrada.
-- Mantiene soporte para subestrategias de salida (`stop loss` y `take profit`) via fabrica.

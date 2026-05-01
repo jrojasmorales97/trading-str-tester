@@ -39,7 +39,7 @@ Las rachas de trades (`Max Consecutive Wins/Losses`) permanecen en `Trade Analys
 
 ## Base de configuracion de salidas
 
-El contrato de backtest admite configuracion explicita para una subestrategia de `stop loss` y otra de `take profit`, cada una con su bloque de parametros independiente.
+Stop loss y take profit se definen directamente en la estrategia de entrada mediante campos opcionales en las senales (`stopLossPrice` y `takeProfitPrice`).
 
 Cada trade registra `exitType` para distinguir cierres por `signal`, `stop-loss`, `take-profit` o `end-of-backtest`, lo que deja trazabilidad directa para las futuras atribuciones del reporte.
 

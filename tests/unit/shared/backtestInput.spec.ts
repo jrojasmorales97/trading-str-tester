@@ -13,73 +13,13 @@ describe("BacktestRequestSchema", () => {
     expect(() => BacktestRequestSchema.parse(validBase)).not.toThrow();
   });
 
-  it("valida con SL y TP validos", () => {
+  it("valida con strategyParams", () => {
     const result = BacktestRequestSchema.parse({
       ...validBase,
-      stopLossStrategy: "fixed-pct",
-      stopLossParams: { percent: 2 },
-      takeProfitStrategy: "fixed-pct",
-      takeProfitParams: { percent: 5 }
+      strategyParams: { shortWindow: 10, longWindow: 30 }
     });
 
-    expect(result.stopLossStrategy).toBe("fixed-pct");
-    expect(result.takeProfitStrategy).toBe("fixed-pct");
-  });
-
-  it("rechaza stop loss fixed-pct sin porcentaje", () => {
-    expect(() =>
-      BacktestRequestSchema.parse({
-        ...validBase,
-        stopLossStrategy: "fixed-pct"
-      })
-    ).toThrow();
-  });
-
-  it("rechaza stop loss fixed-pct con porcentaje 0", () => {
-    expect(() =>
-      BacktestRequestSchema.parse({
-        ...validBase,
-        stopLossStrategy: "fixed-pct",
-        stopLossParams: { percent: 0 }
-      })
-    ).toThrow();
-  });
-
-  it("rechaza take profit fixed-pct sin porcentaje", () => {
-    expect(() =>
-      BacktestRequestSchema.parse({
-        ...validBase,
-        takeProfitStrategy: "fixed-pct"
-      })
-    ).toThrow();
-  });
-
-  it("rechaza take profit fixed-pct con porcentaje negativo", () => {
-    expect(() =>
-      BacktestRequestSchema.parse({
-        ...validBase,
-        takeProfitStrategy: "fixed-pct",
-        takeProfitParams: { percent: -3 }
-      })
-    ).toThrow();
-  });
-
-  it("rechaza estrategia de SL no soportada", () => {
-    expect(() =>
-      BacktestRequestSchema.parse({
-        ...validBase,
-        stopLossStrategy: "trailing-pct"
-      })
-    ).toThrow();
-  });
-
-  it("rechaza estrategia de TP no soportada", () => {
-    expect(() =>
-      BacktestRequestSchema.parse({
-        ...validBase,
-        takeProfitStrategy: "volatility-tp"
-      })
-    ).toThrow();
+    expect(result.strategyParams).toEqual({ shortWindow: 10, longWindow: 30 });
   });
 
   it("rechaza intervalo no soportado", () => {
