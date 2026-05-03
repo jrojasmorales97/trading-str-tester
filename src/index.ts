@@ -21,7 +21,7 @@ program
   .option("-i, --interval <interval>", "Temporalidad. Ej: 1d, 1h, 30m, 15m")
   .option(
     "--strategy <strategy>",
-    "Estrategia a ejecutar. Valores: sma-crossover, rsi-ema, break-reentry-h4-range",
+    "Estrategia a ejecutar. Valores: sma-crossover, rsi-ema, break-reentry-h4-range, liquidity-sweep",
     "sma-crossover"
   )
   .option("--short-window <number>", "Ventana corta SMA", Number)
@@ -33,6 +33,14 @@ program
   .option("--min-breakout-atr <number>", "Multiplicador minimo de ATR para validar ruptura (break-reentry-h4-range)", Number)
   .option("--stop-buffer-atr <number>", "Buffer de stop en multiplos ATR (break-reentry-h4-range)", Number)
   .option("--atr-period <number>", "Periodo ATR para filtros/stop (break-reentry-h4-range)", Number)
+  .option("--pivot-lookback <number>", "Longitud del lookback de pivotes (liquidity-sweep)", Number)
+  .option("--atr-len <number>", "Longitud ATR para SL (liquidity-sweep)", Number)
+  .option("--atr-mult-sl <number>", "Multiplicador ATR para SL (liquidity-sweep)", Number)
+  .option("--use-volume-filter <number>", "Activar filtro de volumen 1/0 (liquidity-sweep)", Number)
+  .option("--use-structure <number>", "Activar filtro de estructura de mercado 1/0 (liquidity-sweep)", Number)
+  .option("--use-wick-filter <number>", "Activar filtro de mecha de rechazo 1/0 (liquidity-sweep)", Number)
+  .option("--vol-filter <number>", "Multiplicador de volumen sobre la media (liquidity-sweep)", Number)
+  .option("--wick-ratio-min <number>", "Ratio minimo mecha/cuerpo (liquidity-sweep)", Number)
   .option("--graphic", "Genera informe visual HTML con velas, senales e indicadores")
   .option("--graphic-output <path>", "Ruta de salida para el informe visual HTML")
   .action(async (options) => {

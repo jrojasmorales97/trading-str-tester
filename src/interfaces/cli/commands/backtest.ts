@@ -29,6 +29,15 @@ export interface BacktestCliOptions {
   minBreakoutAtr?: number;
   stopBufferAtr?: number;
   atrPeriod?: number;
+  // liquidity-sweep params
+  pivotLookback?: number;
+  atrLen?: number;
+  atrMultSl?: number;
+  useVolumeFilter?: number;
+  useStructure?: number;
+  useWickFilter?: number;
+  volFilter?: number;
+  wickRatioMin?: number;
   graphic?: boolean;
   graphicOutput?: string;
 }
@@ -126,6 +135,15 @@ function printEquivalentCommand(input: BacktestRequest): void {
     cmdParts.push(`--min-breakout-atr ${params["minBreakoutAtr"] ?? 0.2}`);
     cmdParts.push(`--stop-buffer-atr ${params["stopBufferAtr"] ?? 0.15}`);
     cmdParts.push(`--atr-period ${params["atrPeriod"] ?? 14}`);
+  } else if (input.strategy === "liquidity-sweep") {
+    cmdParts.push(`--pivot-lookback ${params["pivotLookback"] ?? 14}`);
+    cmdParts.push(`--atr-len ${params["atrLen"] ?? 14}`);
+    cmdParts.push(`--atr-mult-sl ${params["atrMultSL"] ?? 1.0}`);
+    cmdParts.push(`--use-volume-filter ${params["useVolumeFilter"] ?? 1}`);
+    cmdParts.push(`--use-structure ${params["useStructure"] ?? 1}`);
+    cmdParts.push(`--use-wick-filter ${params["useWickFilter"] ?? 1}`);
+    cmdParts.push(`--vol-filter ${params["volFilter"] ?? 1.0}`);
+    cmdParts.push(`--wick-ratio-min ${params["wickRatioMin"] ?? 1.5}`);
   }
 
   console.log(`\n  ${dim("Equivalent command:")}`);
@@ -208,7 +226,15 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       rsiOverbought: options.rsiOverbought ?? 70,
       minBreakoutAtr: options.minBreakoutAtr ?? 0.2,
       stopBufferAtr: options.stopBufferAtr ?? 0.15,
-      atrPeriod: options.atrPeriod ?? 14
+      atrPeriod: options.atrPeriod ?? 14,
+      pivotLookback: options.pivotLookback ?? 14,
+      atrLen: options.atrLen ?? 14,
+      atrMultSl: options.atrMultSl ?? 1.0,
+      useVolumeFilter: options.useVolumeFilter ?? 1,
+      useStructure: options.useStructure ?? 1,
+      useWickFilter: options.useWickFilter ?? 1,
+      volFilter: options.volFilter ?? 1.0,
+      wickRatioMin: options.wickRatioMin ?? 1.5
     });
   }
 
@@ -239,7 +265,7 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       type: "list",
       name: "strategy",
       message: "Strategy",
-      choices: ["sma-crossover", "rsi-ema", "break-reentry-h4-range"],
+      choices: ["sma-crossover", "rsi-ema", "break-reentry-h4-range", "liquidity-sweep"],
       default: options.strategy ?? "sma-crossover"
     }
   ]);
@@ -253,6 +279,14 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
   let minBreakoutAtr = options.minBreakoutAtr ?? 0.2;
   let stopBufferAtr = options.stopBufferAtr ?? 0.15;
   let atrPeriod = options.atrPeriod ?? 14;
+  let pivotLookback = options.pivotLookback ?? 14;
+  let atrLen = options.atrLen ?? 14;
+  let atrMultSl = options.atrMultSl ?? 1.0;
+  let useVolumeFilter = options.useVolumeFilter ?? 1;
+  let useStructure = options.useStructure ?? 1;
+  let useWickFilter = options.useWickFilter ?? 1;
+  let volFilter = options.volFilter ?? 1.0;
+  let wickRatioMin = options.wickRatioMin ?? 1.5;
 
   if (strategy === "sma-crossover") {
     shortWindow = await selectOrNumber({
@@ -298,10 +332,48 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       defaultValue: stopBufferAtr
     });
     atrPeriod = await selectOrNumber({
-      message: "ATR period",
+      message: "ATR period (break-reentry)",
       choices: [7, 10, 14, 20],
       defaultValue: atrPeriod
     });
+  } else if (strategy === "liquidity-sweep") {
+    pivotLookback = await selectOrNumber({
+      message: "Pivot lookback",
+      choices: [5, 10, 14, 20],
+      defaultValue: pivotLookback
+    });
+    atrLen = await selectOrNumber({
+      message: "ATR length",
+      choices: [7, 10, 14, 20],
+      defaultValue: atrLen
+    });
+    atrMultSl = await selectOrNumber({
+      message: "SL ATR multiplier",
+      choices: [0.5, 1.0, 1.5, 2.0],
+      defaultValue: atrMultSl
+    });
+    volFilter = await selectOrNumber({
+      message: "Volume x SMA threshold",
+      choices: [0.5, 1.0, 1.5, 2.0],
+      defaultValue: volFilter
+    });
+    wickRatioMin = await selectOrNumber({
+      message: "Min wick/body ratio",
+      choices: [1.0, 1.5, 2.0, 2.5],
+      defaultValue: wickRatioMin
+    });
+    const { useVolFilt } = await inquirer.prompt<{ useVolFilt: boolean }>([
+      { type: "confirm", name: "useVolFilt", message: "Use Volume Filter?", default: useVolumeFilter !== 0 }
+    ]);
+    useVolumeFilter = useVolFilt ? 1 : 0;
+    const { useStruct } = await inquirer.prompt<{ useStruct: boolean }>([
+      { type: "confirm", name: "useStruct", message: "Use Market Structure Filter?", default: useStructure !== 0 }
+    ]);
+    useStructure = useStruct ? 1 : 0;
+    const { useWick } = await inquirer.prompt<{ useWick: boolean }>([
+      { type: "confirm", name: "useWick", message: "Use Wick Rejection Filter?", default: useWickFilter !== 0 }
+    ]);
+    useWickFilter = useWick ? 1 : 0;
   }
 
   return buildRequest({
@@ -317,7 +389,15 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
     rsiOverbought,
     minBreakoutAtr,
     stopBufferAtr,
-    atrPeriod
+    atrPeriod,
+    pivotLookback,
+    atrLen,
+    atrMultSl,
+    useVolumeFilter,
+    useStructure,
+    useWickFilter,
+    volFilter,
+    wickRatioMin
   });
 }
 
@@ -335,6 +415,14 @@ function buildRequest(input: {
   minBreakoutAtr: number;
   stopBufferAtr: number;
   atrPeriod: number;
+  pivotLookback: number;
+  atrLen: number;
+  atrMultSl: number;
+  useVolumeFilter: number;
+  useStructure: number;
+  useWickFilter: number;
+  volFilter: number;
+  wickRatioMin: number;
 }): BacktestRequest {
   const strategyParams: Record<string, number> =
     input.strategy === "rsi-ema"
@@ -355,7 +443,18 @@ function buildRequest(input: {
               stopBufferAtr: input.stopBufferAtr,
               atrPeriod: input.atrPeriod
             }
-        : {};
+          : input.strategy === "liquidity-sweep"
+            ? {
+                pivotLookback: input.pivotLookback,
+                atrLen: input.atrLen,
+                atrMultSL: input.atrMultSl,
+                useVolumeFilter: input.useVolumeFilter,
+                useStructure: input.useStructure,
+                useWickFilter: input.useWickFilter,
+                volFilter: input.volFilter,
+                wickRatioMin: input.wickRatioMin
+              }
+            : {};
 
   return {
     symbol: input.symbol,

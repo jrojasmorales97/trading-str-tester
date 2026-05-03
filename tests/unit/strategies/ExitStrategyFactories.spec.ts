@@ -40,6 +40,30 @@ describe("StrategyFactory", () => {
     expect(factory.supportedStrategies()).toContain("break-reentry-h4-range");
   });
 
+  it("crea liquidity-sweep con defaults", () => {
+    const factory = new StrategyFactory();
+    const strategy = factory.create("liquidity-sweep");
+
+    expect(strategy.name).toBe("liquidity-sweep");
+    expect(factory.supportedStrategies()).toContain("liquidity-sweep");
+  });
+
+  it("crea liquidity-sweep con parametros personalizados", () => {
+    const factory = new StrategyFactory();
+    const strategy = factory.create("liquidity-sweep", {
+      pivotLookback: 10,
+      atrLen: 7,
+      atrMultSL: 1.5,
+      useVolumeFilter: 0,
+      useStructure: 0,
+      useWickFilter: 0,
+      volFilter: 0.8,
+      wickRatioMin: 2.0
+    });
+
+    expect(strategy.name).toBe("liquidity-sweep");
+  });
+
   it("falla con estrategia de entrada no soportada", () => {
     const factory = new StrategyFactory();
 
