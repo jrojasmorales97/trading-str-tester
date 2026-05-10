@@ -157,7 +157,7 @@ export class LiquiditySweepStrategy implements IStrategy {
           entrySide: "long",
           entryPrice: Number(candle.close.toFixed(4)),
           stopLossPrice: Number(stopLossPrice.toFixed(4)),
-          takeProfitPrice: lastHigh !== null ? Number(lastHigh.toFixed(4)) : undefined
+          ...(lastHigh !== null ? { takeProfitPrice: Number(lastHigh.toFixed(4)) } : {})
         });
       }
 
@@ -169,7 +169,7 @@ export class LiquiditySweepStrategy implements IStrategy {
           entrySide: "short",
           entryPrice: Number(candle.close.toFixed(4)),
           stopLossPrice: Number(stopLossPrice.toFixed(4)),
-          takeProfitPrice: lastLow !== null ? Number(lastLow.toFixed(4)) : undefined
+          ...(lastLow !== null ? { takeProfitPrice: Number(lastLow.toFixed(4)) } : {})
         });
       }
     }

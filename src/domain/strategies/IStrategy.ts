@@ -3,6 +3,20 @@ import type { Candle } from "../entities/Candle.js";
 export type SignalAction = "buy" | "sell";
 export type PositionSide = "long" | "short";
 
+export interface StrategyTakeProfitTarget {
+  quantityPct: number;
+  targetPrice: number;
+  label?: string;
+}
+
+export interface StrategyManagedExit {
+  stopLossPrice: number;
+  takeProfitTargets?: StrategyTakeProfitTarget[];
+  breakEvenTriggerPrice?: number;
+  trailingActivationPrice?: number;
+  trailingDistance?: number;
+}
+
 export interface StrategySignal {
   index: number;
   action: SignalAction;
@@ -10,6 +24,8 @@ export interface StrategySignal {
   entryPrice?: number;
   stopLossPrice?: number;
   takeProfitPrice?: number;
+  commissionRate?: number;
+  managedExit?: StrategyManagedExit;
 }
 
 export interface StrategyIndicatorSeries {

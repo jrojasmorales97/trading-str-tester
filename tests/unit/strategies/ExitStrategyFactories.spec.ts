@@ -64,6 +64,29 @@ describe("StrategyFactory", () => {
     expect(strategy.name).toBe("liquidity-sweep");
   });
 
+  it("crea fractal-ema-trend", () => {
+    const factory = new StrategyFactory();
+    const strategy = factory.create("fractal-ema-trend");
+
+    expect(strategy.name).toBe("fractal-ema-trend");
+    expect(factory.supportedStrategies()).toContain("fractal-ema-trend");
+  });
+
+  it("crea vwap-maker-mean-reversion con parametros personalizados", () => {
+    const factory = new StrategyFactory();
+    const strategy = factory.create("vwap-maker-mean-reversion", {
+      bandLength: 80,
+      bandMult: 1.5,
+      rsiLength: 7,
+      tpPct: 0.25,
+      slPct: 0.6,
+      commissionRate: 0.0004
+    });
+
+    expect(strategy.name).toBe("vwap-maker-mean-reversion");
+    expect(factory.supportedStrategies()).toContain("vwap-maker-mean-reversion");
+  });
+
   it("falla con estrategia de entrada no soportada", () => {
     const factory = new StrategyFactory();
 

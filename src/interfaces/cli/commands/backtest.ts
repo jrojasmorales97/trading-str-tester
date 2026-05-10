@@ -1,5 +1,6 @@
 import inquirer from "inquirer";
 import type { BacktestRequest } from "../../../domain/entities/Backtest.js";
+import type { StrategyParamValue } from "../../../domain/entities/Backtest.js";
 import { BacktestStrategyUseCase } from "../../../application/use-cases/BacktestStrategy.js";
 import type { IMarketDataProvider } from "../../../application/ports/IMarketDataProvider.js";
 import type { IStrategyFactory } from "../../../application/ports/IStrategyFactory.js";
@@ -38,6 +39,28 @@ export interface BacktestCliOptions {
   useWickFilter?: number;
   volFilter?: number;
   wickRatioMin?: number;
+  // vwap-maker-mean-reversion params
+  bandLength?: number;
+  bandMult?: number;
+  rsiLength?: number;
+  rsiLow?: number;
+  rsiHigh?: number;
+  tpPct?: number;
+  slPct?: number;
+  minDistancePct?: number;
+  entryProximityPct?: number;
+  entryOffsetPct?: number;
+  entryOffsetTicks?: number;
+  tickSize?: number;
+  orderExpiryBars?: number;
+  atrLength?: number;
+  minAtrPct?: number;
+  maxAtrPct?: number;
+  cooldownBars?: number;
+  maxHoldBars?: number;
+  commissionRate?: number;
+  enableLongs?: number;
+  enableShorts?: number;
   graphic?: boolean;
   graphicOutput?: string;
 }
@@ -144,6 +167,16 @@ function printEquivalentCommand(input: BacktestRequest): void {
     cmdParts.push(`--use-wick-filter ${params["useWickFilter"] ?? 1}`);
     cmdParts.push(`--vol-filter ${params["volFilter"] ?? 1.0}`);
     cmdParts.push(`--wick-ratio-min ${params["wickRatioMin"] ?? 1.5}`);
+  } else if (input.strategy === "vwap-maker-mean-reversion") {
+    cmdParts.push(`--band-length ${params["bandLength"] ?? 80}`);
+    cmdParts.push(`--band-mult ${params["bandMult"] ?? 1.5}`);
+    cmdParts.push(`--rsi-length ${params["rsiLength"] ?? 7}`);
+    cmdParts.push(`--rsi-low ${params["rsiLow"] ?? 35}`);
+    cmdParts.push(`--rsi-high ${params["rsiHigh"] ?? 65}`);
+    cmdParts.push(`--tp-pct ${params["tpPct"] ?? 0.25}`);
+    cmdParts.push(`--sl-pct ${params["slPct"] ?? 0.6}`);
+    cmdParts.push(`--entry-offset-pct ${params["entryOffsetPct"] ?? 0.05}`);
+    cmdParts.push(`--commission-rate ${params["commissionRate"] ?? 0.0004}`);
   }
 
   console.log(`\n  ${dim("Equivalent command:")}`);
@@ -234,7 +267,28 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       useStructure: options.useStructure ?? 1,
       useWickFilter: options.useWickFilter ?? 1,
       volFilter: options.volFilter ?? 1.0,
-      wickRatioMin: options.wickRatioMin ?? 1.5
+      wickRatioMin: options.wickRatioMin ?? 1.5,
+      bandLength: options.bandLength ?? 80,
+      bandMult: options.bandMult ?? 1.5,
+      rsiLength: options.rsiLength ?? 7,
+      rsiLow: options.rsiLow ?? 35,
+      rsiHigh: options.rsiHigh ?? 65,
+      tpPct: options.tpPct ?? 0.25,
+      slPct: options.slPct ?? 1.0,
+      minDistancePct: options.minDistancePct ?? 0.05,
+      entryProximityPct: options.entryProximityPct ?? 0.05,
+      entryOffsetPct: options.entryOffsetPct ?? 0.05,
+      entryOffsetTicks: options.entryOffsetTicks ?? 0,
+      tickSize: options.tickSize ?? 0,
+      orderExpiryBars: options.orderExpiryBars ?? 2,
+      atrLength: options.atrLength ?? 14,
+      minAtrPct: options.minAtrPct ?? 0.04,
+      maxAtrPct: options.maxAtrPct ?? 2,
+      cooldownBars: options.cooldownBars ?? 2,
+      maxHoldBars: options.maxHoldBars ?? 30,
+      commissionRate: options.commissionRate ?? 0.0004,
+      enableLongs: options.enableLongs ?? 1,
+      enableShorts: options.enableShorts ?? 1
     });
   }
 
@@ -265,7 +319,14 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       type: "list",
       name: "strategy",
       message: "Strategy",
-      choices: ["sma-crossover", "rsi-ema", "break-reentry-h4-range", "liquidity-sweep"],
+      choices: [
+        "sma-crossover",
+        "rsi-ema",
+        "break-reentry-h4-range",
+        "liquidity-sweep",
+        "fractal-ema-trend",
+        "vwap-maker-mean-reversion"
+      ],
       default: options.strategy ?? "sma-crossover"
     }
   ]);
@@ -287,6 +348,27 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
   let useWickFilter = options.useWickFilter ?? 1;
   let volFilter = options.volFilter ?? 1.0;
   let wickRatioMin = options.wickRatioMin ?? 1.5;
+  const bandLength = options.bandLength ?? 80;
+  const bandMult = options.bandMult ?? 1.5;
+  const rsiLength = options.rsiLength ?? 7;
+  const rsiLow = options.rsiLow ?? 35;
+  const rsiHigh = options.rsiHigh ?? 65;
+  const tpPct = options.tpPct ?? 0.25;
+  const slPct = options.slPct ?? 1.0;
+  const minDistancePct = options.minDistancePct ?? 0.05;
+  const entryProximityPct = options.entryProximityPct ?? 0.05;
+  const entryOffsetPct = options.entryOffsetPct ?? 0.05;
+  const entryOffsetTicks = options.entryOffsetTicks ?? 0;
+  const tickSize = options.tickSize ?? 0;
+  const orderExpiryBars = options.orderExpiryBars ?? 2;
+  const atrLength = options.atrLength ?? 14;
+  const minAtrPct = options.minAtrPct ?? 0.04;
+  const maxAtrPct = options.maxAtrPct ?? 2;
+  const cooldownBars = options.cooldownBars ?? 2;
+  const maxHoldBars = options.maxHoldBars ?? 30;
+  const commissionRate = options.commissionRate ?? 0.0004;
+  const enableLongs = options.enableLongs ?? 1;
+  const enableShorts = options.enableShorts ?? 1;
 
   if (strategy === "sma-crossover") {
     shortWindow = await selectOrNumber({
@@ -397,7 +479,28 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
     useStructure,
     useWickFilter,
     volFilter,
-    wickRatioMin
+    wickRatioMin,
+    bandLength,
+    bandMult,
+    rsiLength,
+    rsiLow,
+    rsiHigh,
+    tpPct,
+    slPct,
+    minDistancePct,
+    entryProximityPct,
+    entryOffsetPct,
+    entryOffsetTicks,
+    tickSize,
+    orderExpiryBars,
+    atrLength,
+    minAtrPct,
+    maxAtrPct,
+    cooldownBars,
+    maxHoldBars,
+    commissionRate,
+    enableLongs,
+    enableShorts
   });
 }
 
@@ -423,8 +526,29 @@ function buildRequest(input: {
   useWickFilter: number;
   volFilter: number;
   wickRatioMin: number;
+  bandLength: number;
+  bandMult: number;
+  rsiLength: number;
+  rsiLow: number;
+  rsiHigh: number;
+  tpPct: number;
+  slPct: number;
+  minDistancePct: number;
+  entryProximityPct: number;
+  entryOffsetPct: number;
+  entryOffsetTicks: number;
+  tickSize: number;
+  orderExpiryBars: number;
+  atrLength: number;
+  minAtrPct: number;
+  maxAtrPct: number;
+  cooldownBars: number;
+  maxHoldBars: number;
+  commissionRate: number;
+  enableLongs: number;
+  enableShorts: number;
 }): BacktestRequest {
-  const strategyParams: Record<string, number> =
+  const strategyParams: Record<string, StrategyParamValue> =
     input.strategy === "rsi-ema"
       ? {
           emaPeriod: input.emaPeriod,
@@ -454,6 +578,30 @@ function buildRequest(input: {
                 volFilter: input.volFilter,
                 wickRatioMin: input.wickRatioMin
               }
+            : input.strategy === "vwap-maker-mean-reversion"
+              ? {
+                  bandLength: input.bandLength,
+                  bandMult: input.bandMult,
+                  rsiLength: input.rsiLength,
+                  rsiLow: input.rsiLow,
+                  rsiHigh: input.rsiHigh,
+                  tpPct: input.tpPct,
+                  slPct: input.slPct,
+                  minDistancePct: input.minDistancePct,
+                  entryProximityPct: input.entryProximityPct,
+                  entryOffsetPct: input.entryOffsetPct,
+                  entryOffsetTicks: input.entryOffsetTicks,
+                  tickSize: input.tickSize,
+                  orderExpiryBars: input.orderExpiryBars,
+                  atrLength: input.atrLength,
+                  minAtrPct: input.minAtrPct,
+                  maxAtrPct: input.maxAtrPct,
+                  cooldownBars: input.cooldownBars,
+                  maxHoldBars: input.maxHoldBars,
+                  commissionRate: input.commissionRate,
+                  enableLongs: input.enableLongs,
+                  enableShorts: input.enableShorts
+                }
             : {};
 
   return {

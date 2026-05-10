@@ -8,8 +8,8 @@ Permitir ejecutar un backtest seleccionando simbolo, periodo, temporalidad y est
 
 - `symbol` (ejemplo: BTC-USD)
 - `period` (ejemplo: 30d, 6mo, 1y)
-- `interval` (1d, 1h, 30m, 15m)
-- `strategy` (`sma-crossover`, `rsi-ema`, `break-reentry-h4-range`)
+- `interval` (1d, 1h, 30m, 15m, 5m, 1m)
+- `strategy` (`sma-crossover`, `rsi-ema`, `break-reentry-h4-range`, `liquidity-sweep`, `fractal-ema-trend`, `vwap-maker-mean-reversion`)
 
 ## Salida
 

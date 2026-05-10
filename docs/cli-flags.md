@@ -11,7 +11,7 @@ Permitir ejecucion scriptable sin prompts interactivos.
 | `--symbol` | string | Simbolo del activo. Ej: `BTC-USD` |
 | `--period` | string | Periodo de datos. Ej: `6mo`, `1y`, `30d` |
 | `--interval` | string | Temporalidad. Valores: `1d`, `1h`, `30m`, `15m`, `5m`, `1m` |
-| `--strategy` | string | Estrategia de entrada. Valores: `sma-crossover`, `rsi-ema`, `break-reentry-h4-range` |
+| `--strategy` | string | Estrategia de entrada. Valores: `sma-crossover`, `rsi-ema`, `break-reentry-h4-range`, `liquidity-sweep`, `fractal-ema-trend`, `vwap-maker-mean-reversion` |
 | `--short-window` | number | Ventana corta SMA |
 | `--long-window` | number | Ventana larga SMA |
 | `--min-breakout-atr` | number | Minimo de ruptura en multiplos de ATR para `break-reentry-h4-range` (default: `0.2`) |
@@ -70,3 +70,23 @@ Con `--graphic` el sistema mantiene el reporte CLI y ademas:
 - intenta abrir automaticamente el reporte en el navegador por defecto
 
 > Stop loss y take profit se definen directamente en la estrategia de entrada, no mediante flags paralelos.
+
+## Ejemplo fractal + triple EMA (recomendado en 1m)
+
+```bash
+npx tsx src/index.ts backtest --symbol BTC-USD --period 1mo --interval 1m --strategy fractal-ema-trend
+```
+
+## Ejemplo VWAP maker mean reversion
+
+```bash
+npx tsx src/index.ts backtest --symbol PEPE-USD --period 30d --interval 1m --strategy vwap-maker-mean-reversion --entry-offset-pct 0.05 --commission-rate 0.0004
+```
+
+## Ejemplo optimizacion por grid
+
+```bash
+npx tsx src/index.ts optimize --symbol PEPE-USD --period 30d --interval 1m --strategy vwap-maker-mean-reversion --grid tp-pct=0.22,0.25 --grid sl-pct=0.8,1.0 --param entry-offset-pct=0.05 --param commission-rate=0.0004 --sort-by score --min-trades 30 --max-drawdown 6
+```
+
+Ver detalles en `docs/grid-optimization.md`.

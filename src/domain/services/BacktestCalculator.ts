@@ -2,14 +2,39 @@ import type {
   BacktestMetrics,
   EquityPoint,
   Trade,
+  TradeFill,
   TradeExitType
 } from "../entities/Backtest.js";
 import type { Candle } from "../entities/Candle.js";
-import type { PositionSide, StrategySignal } from "../strategies/IStrategy.js";
+import type {
+  PositionSide,
+  StrategyManagedExit,
+  StrategySignal,
+  StrategyTakeProfitTarget
+} from "../strategies/IStrategy.js";
 
 interface ExitDecision {
   exitPrice: number;
   exitType: TradeExitType;
+  quantityFraction: number;
+  label?: string;
+}
+
+interface ManagedTargetState {
+  targetPrice: number;
+  quantityFraction: number;
+  label?: string;
+}
+
+interface ManagedExitState {
+  stopLossPrice: number;
+  activeStopLossPrice: number;
+  takeProfitTargets: ManagedTargetState[];
+  breakEvenTriggerPrice?: number;
+  breakEvenActive: boolean;
+  trailingActivationPrice?: number;
+  trailingDistance?: number;
+  trailingActive: boolean;
 }
 
 interface Position {
@@ -17,8 +42,16 @@ interface Position {
   entryPrice: number;
   entryTime: Date;
   entryIndex: number;
+  capitalAtEntry: number;
+  remainingQuantityFraction: number;
+  realizedGrossReturnPct: number;
+  realizedNetReturnPct: number;
+  realizedPnlAmount: number;
+  commissionRate: number;
+  fills: TradeFill[];
   stopLossPrice?: number;
   takeProfitPrice?: number;
+  managedExit?: ManagedExitState;
 }
 
 export class BacktestCalculator {
@@ -55,14 +88,23 @@ export class BacktestCalculator {
       let closedInCurrentCandle = false;
 
       if (position !== null && i > position.entryIndex) {
-        const exitDecision = this.evaluateExitDecision(position, candle, signal);
+        const exitDecisions = this.evaluateExitDecisions(position, candle, signal);
 
-        if (exitDecision !== null) {
-          const trade = this.closePosition(position, candle, exitDecision);
-          trades.push(trade);
-          equity *= 1 + trade.returnPct / 100;
-          position = null;
-          closedInCurrentCandle = true;
+        for (const exitDecision of exitDecisions) {
+          this.applyExitDecision(position, candle, exitDecision);
+
+          if (position.remainingQuantityFraction <= Number.EPSILON) {
+            const trade = this.buildCompletedTrade(position);
+            trades.push(trade);
+            equity += position.realizedPnlAmount;
+            position = null;
+            closedInCurrentCandle = true;
+            break;
+          }
+        }
+
+        if (position !== null) {
+          this.advanceManagedExitState(position, candle);
         }
       }
 
@@ -72,8 +114,18 @@ export class BacktestCalculator {
           entryPrice: signal?.entryPrice ?? candle.close,
           entryTime: candle.timestamp,
           entryIndex: i,
+          capitalAtEntry: equity,
+          remainingQuantityFraction: 1,
+          realizedGrossReturnPct: 0,
+          realizedNetReturnPct: 0,
+          realizedPnlAmount: 0,
+          commissionRate: signal?.commissionRate ?? this.commissionRate,
+          fills: [],
           ...(signal?.stopLossPrice !== undefined && { stopLossPrice: signal.stopLossPrice }),
-          ...(signal?.takeProfitPrice !== undefined && { takeProfitPrice: signal.takeProfitPrice })
+          ...(signal?.takeProfitPrice !== undefined && { takeProfitPrice: signal.takeProfitPrice }),
+          ...(signal?.managedExit !== undefined && {
+            managedExit: this.createManagedExitState(signal.managedExit)
+          })
         };
       }
 
@@ -83,14 +135,24 @@ export class BacktestCalculator {
           entryPrice: signal?.entryPrice ?? candle.close,
           entryTime: candle.timestamp,
           entryIndex: i,
+          capitalAtEntry: equity,
+          remainingQuantityFraction: 1,
+          realizedGrossReturnPct: 0,
+          realizedNetReturnPct: 0,
+          realizedPnlAmount: 0,
+          commissionRate: signal?.commissionRate ?? this.commissionRate,
+          fills: [],
           ...(signal?.stopLossPrice !== undefined && { stopLossPrice: signal.stopLossPrice }),
-          ...(signal?.takeProfitPrice !== undefined && { takeProfitPrice: signal.takeProfitPrice })
+          ...(signal?.takeProfitPrice !== undefined && { takeProfitPrice: signal.takeProfitPrice }),
+          ...(signal?.managedExit !== undefined && {
+            managedExit: this.createManagedExitState(signal.managedExit)
+          })
         };
       }
 
       equityCurve.push({
         timestamp: candle.timestamp,
-        equity
+        equity: Number((equity + (position?.realizedPnlAmount ?? 0)).toFixed(4))
       });
     }
 
@@ -100,15 +162,17 @@ export class BacktestCalculator {
         throw new Error("No se pudo cerrar la posicion por falta de vela final.");
       }
 
-      const trade = this.closePosition(position, lastCandle, {
+      this.applyExitDecision(position, lastCandle, {
         exitPrice: lastCandle.close,
-        exitType: "end-of-backtest"
+        exitType: "end-of-backtest",
+        quantityFraction: position.remainingQuantityFraction
       });
+      const trade = this.buildCompletedTrade(position);
       trades.push(trade);
-      equity *= 1 + trade.returnPct / 100;
+      equity += position.realizedPnlAmount;
       equityCurve[equityCurve.length - 1] = {
         timestamp: lastCandle.timestamp,
-        equity
+        equity: Number(equity.toFixed(4))
       };
     }
 
@@ -121,21 +185,25 @@ export class BacktestCalculator {
     };
   }
 
-  private evaluateExitDecision(
+  private evaluateExitDecisions(
     position: Position,
     candle: Candle,
     signal: StrategySignal | undefined
-  ): ExitDecision | null {
+  ): ExitDecision[] {
+    if (position.managedExit) {
+      return this.evaluateManagedExitDecisions(position, candle, signal);
+    }
+
     // Prioridad 1: Signal-level stop loss
     const fixedStopLossExit = this.evaluateFixedStopLoss(position, candle);
     if (fixedStopLossExit !== null) {
-      return fixedStopLossExit;
+      return [fixedStopLossExit];
     }
 
     // Prioridad 2: Signal-level take profit
     const fixedTakeProfitExit = this.evaluateFixedTakeProfit(position, candle);
     if (fixedTakeProfitExit !== null) {
-      return fixedTakeProfitExit;
+      return [fixedTakeProfitExit];
     }
 
     // Prioridad 3: Señal opuesta
@@ -144,35 +212,257 @@ export class BacktestCalculator {
       (position.side === "short" && signal?.action === "buy")
     ) {
       const signalExitPrice = signal?.entryPrice ?? candle.close;
-      return {
+      return [{
         exitPrice: signalExitPrice,
-        exitType: "signal"
-      };
+        exitType: "signal",
+        quantityFraction: position.remainingQuantityFraction
+      }];
     }
 
-    return null;
+    return [];
   }
 
-  private closePosition(
+  private evaluateManagedExitDecisions(
+    position: Position,
+    candle: Candle,
+    signal: StrategySignal | undefined
+  ): ExitDecision[] {
+    const managedExit = position.managedExit;
+    if (!managedExit) {
+      return [];
+    }
+
+    const stopTouched =
+      position.side === "long"
+        ? candle.low <= managedExit.activeStopLossPrice
+        : candle.high >= managedExit.activeStopLossPrice;
+
+    if (stopTouched) {
+      return [{
+        exitPrice: this.roundPrice(managedExit.activeStopLossPrice),
+        exitType: "stop-loss",
+        quantityFraction: position.remainingQuantityFraction
+      }];
+    }
+
+    const touchedTargets = managedExit.takeProfitTargets.filter((target) =>
+      position.side === "long"
+        ? candle.high >= target.targetPrice
+        : candle.low <= target.targetPrice
+    );
+
+    if (touchedTargets.length > 0) {
+      const sortedTargets = this.sortTargets(position.side, touchedTargets);
+      const decisions: ExitDecision[] = [];
+      let remainingFraction = position.remainingQuantityFraction;
+
+      for (const target of sortedTargets) {
+        if (remainingFraction <= Number.EPSILON) {
+          break;
+        }
+
+        const quantityFraction = Math.min(remainingFraction, target.quantityFraction);
+        if (quantityFraction <= Number.EPSILON) {
+          continue;
+        }
+
+        decisions.push({
+          exitPrice: this.roundPrice(target.targetPrice),
+          exitType: "take-profit",
+          quantityFraction,
+          ...(target.label ? { label: target.label } : {})
+        });
+        remainingFraction -= quantityFraction;
+      }
+
+      if (decisions.length > 0) {
+        return decisions;
+      }
+    }
+
+    if (
+      (position.side === "long" && signal?.action === "sell") ||
+      (position.side === "short" && signal?.action === "buy")
+    ) {
+      const signalExitPrice = signal?.entryPrice ?? candle.close;
+      return [{
+        exitPrice: signalExitPrice,
+        exitType: "signal",
+        quantityFraction: position.remainingQuantityFraction
+      }];
+    }
+
+    return [];
+  }
+
+  private applyExitDecision(
     position: Position,
     candle: Candle,
     exitDecision: ExitDecision
-  ): Trade {
+  ): void {
+    const quantityFraction = Math.min(
+      position.remainingQuantityFraction,
+      exitDecision.quantityFraction
+    );
+
+    if (quantityFraction <= Number.EPSILON) {
+      return;
+    }
+
     const grossReturn =
       position.side === "long"
         ? exitDecision.exitPrice / position.entryPrice - 1
         : position.entryPrice / exitDecision.exitPrice - 1;
-    const netReturn = grossReturn - this.commissionRate * 2;
+    const netReturn = grossReturn - position.commissionRate * 2;
+
+    position.realizedGrossReturnPct += grossReturn * quantityFraction * 100;
+    position.realizedNetReturnPct += netReturn * quantityFraction * 100;
+    position.realizedPnlAmount += position.capitalAtEntry * quantityFraction * netReturn;
+    position.remainingQuantityFraction = Math.max(
+      0,
+      position.remainingQuantityFraction - quantityFraction
+    );
+    position.fills.push({
+      exitTime: candle.timestamp,
+      exitPrice: this.roundPrice(exitDecision.exitPrice),
+      quantityPct: Number((quantityFraction * 100).toFixed(4)),
+      returnPct: Number((netReturn * 100).toFixed(4)),
+      exitType: exitDecision.exitType,
+      ...(exitDecision.label ? { label: exitDecision.label } : {})
+    });
+
+    if (position.managedExit && exitDecision.exitType === "take-profit") {
+      const targetIndex = position.managedExit.takeProfitTargets.findIndex(
+        (target) =>
+          Math.abs(target.targetPrice - exitDecision.exitPrice) < 1e-4 &&
+          target.label === exitDecision.label
+      );
+
+      if (targetIndex >= 0) {
+        position.managedExit.takeProfitTargets.splice(targetIndex, 1);
+      }
+    }
+  }
+
+  private buildCompletedTrade(position: Position): Trade {
+    const lastFill = position.fills[position.fills.length - 1];
+    const effectiveGrossReturn = position.realizedGrossReturnPct / 100;
+    const effectiveExitPrice =
+      position.side === "long"
+        ? position.entryPrice * (1 + effectiveGrossReturn)
+        : position.entryPrice / (1 + effectiveGrossReturn);
 
     return {
       side: position.side,
       entryTime: position.entryTime,
-      exitTime: candle.timestamp,
-      entryPrice: position.entryPrice,
-      exitPrice: exitDecision.exitPrice,
-      returnPct: Number((netReturn * 100).toFixed(4)),
-      exitType: exitDecision.exitType
+      exitTime: lastFill?.exitTime ?? position.entryTime,
+      entryPrice: this.roundPrice(position.entryPrice),
+      exitPrice: this.roundPrice(effectiveExitPrice),
+      returnPct: Number(position.realizedNetReturnPct.toFixed(4)),
+      commissionRate: position.commissionRate,
+      ...(lastFill?.exitType ? { exitType: lastFill.exitType } : {}),
+      ...(position.fills.length > 0 ? { fills: [...position.fills] } : {})
     };
+  }
+
+  private createManagedExitState(managedExit: StrategyManagedExit): ManagedExitState {
+    const takeProfitTargets = (managedExit.takeProfitTargets ?? []).map((target) =>
+      this.mapTakeProfitTarget(target)
+    );
+    const totalTargetFraction = takeProfitTargets.reduce(
+      (acc, target) => acc + target.quantityFraction,
+      0
+    );
+
+    if (totalTargetFraction > 1 + 1e-6) {
+      throw new Error("La suma de quantityPct en takeProfitTargets no puede exceder 100%.");
+    }
+
+    return {
+      stopLossPrice: managedExit.stopLossPrice,
+      activeStopLossPrice: managedExit.stopLossPrice,
+      takeProfitTargets,
+      ...(managedExit.breakEvenTriggerPrice !== undefined && {
+        breakEvenTriggerPrice: managedExit.breakEvenTriggerPrice
+      }),
+      breakEvenActive: false,
+      ...(managedExit.trailingActivationPrice !== undefined && {
+        trailingActivationPrice: managedExit.trailingActivationPrice
+      }),
+      ...(managedExit.trailingDistance !== undefined && {
+        trailingDistance: managedExit.trailingDistance
+      }),
+      trailingActive: false
+    };
+  }
+
+  private mapTakeProfitTarget(target: StrategyTakeProfitTarget): ManagedTargetState {
+    if (target.quantityPct <= 0 || target.quantityPct > 100) {
+      throw new Error("Cada take profit target debe tener quantityPct entre 0 y 100.");
+    }
+
+    return {
+      targetPrice: target.targetPrice,
+      quantityFraction: target.quantityPct / 100,
+      ...(target.label ? { label: target.label } : {})
+    };
+  }
+
+  private sortTargets(
+    side: PositionSide,
+    targets: ManagedTargetState[]
+  ): ManagedTargetState[] {
+    return [...targets].sort((left, right) =>
+      side === "long"
+        ? left.targetPrice - right.targetPrice
+        : right.targetPrice - left.targetPrice
+    );
+  }
+
+  private advanceManagedExitState(position: Position, candle: Candle): void {
+    const managedExit = position.managedExit;
+    if (!managedExit) {
+      return;
+    }
+
+    const breakEvenTriggered =
+      managedExit.breakEvenTriggerPrice !== undefined &&
+      (position.side === "long"
+        ? candle.high >= managedExit.breakEvenTriggerPrice
+        : candle.low <= managedExit.breakEvenTriggerPrice);
+
+    if (breakEvenTriggered) {
+      managedExit.breakEvenActive = true;
+      managedExit.activeStopLossPrice =
+        position.side === "long"
+          ? Math.max(managedExit.activeStopLossPrice, position.entryPrice)
+          : Math.min(managedExit.activeStopLossPrice, position.entryPrice);
+    }
+
+    const trailingCanActivate =
+      managedExit.trailingDistance !== undefined &&
+      (managedExit.trailingActivationPrice === undefined ||
+        (position.side === "long"
+          ? candle.high >= managedExit.trailingActivationPrice
+          : candle.low <= managedExit.trailingActivationPrice));
+
+    if (trailingCanActivate) {
+      managedExit.trailingActive = true;
+    }
+
+    if (!managedExit.trailingActive || managedExit.trailingDistance === undefined) {
+      return;
+    }
+
+    const trailingStopPrice =
+      position.side === "long"
+        ? candle.close - managedExit.trailingDistance
+        : candle.close + managedExit.trailingDistance;
+
+    managedExit.activeStopLossPrice =
+      position.side === "long"
+        ? Math.max(managedExit.activeStopLossPrice, trailingStopPrice)
+        : Math.min(managedExit.activeStopLossPrice, trailingStopPrice);
   }
 
   private shouldOpenLong(signal: StrategySignal | undefined): boolean {
@@ -210,8 +500,9 @@ export class BacktestCalculator {
     }
 
     return {
-      exitPrice: Number(position.stopLossPrice.toFixed(4)),
-      exitType: "stop-loss"
+      exitPrice: this.roundPrice(position.stopLossPrice),
+      exitType: "stop-loss",
+      quantityFraction: position.remainingQuantityFraction
     };
   }
 
@@ -230,8 +521,9 @@ export class BacktestCalculator {
     }
 
     return {
-      exitPrice: Number(position.takeProfitPrice.toFixed(4)),
-      exitType: "take-profit"
+      exitPrice: this.roundPrice(position.takeProfitPrice),
+      exitType: "take-profit",
+      quantityFraction: position.remainingQuantityFraction
     };
   }
 
@@ -289,9 +581,15 @@ export class BacktestCalculator {
     const { maxConsecutiveWins, maxConsecutiveLosses } =
       this.computeConsecutiveStreaks(trades);
 
-    const commissionRatePct = Number((this.commissionRate * 100).toFixed(4));
+    const totalCommissionRate = trades.reduce(
+      (acc, trade) => acc + (trade.commissionRate ?? this.commissionRate),
+      0
+    );
+    const averageCommissionRate =
+      trades.length === 0 ? this.commissionRate : totalCommissionRate / trades.length;
+    const commissionRatePct = Number((averageCommissionRate * 100).toFixed(4));
     const totalCommissionPct = Number(
-      (trades.length * 2 * this.commissionRate * 100).toFixed(4)
+      (totalCommissionRate * 2 * 100).toFixed(4)
     );
 
     return {
@@ -324,6 +622,10 @@ export class BacktestCalculator {
       maxConsecutiveWins,
       maxConsecutiveLosses
     };
+  }
+
+  private roundPrice(price: number): number {
+    return Number(price.toFixed(10));
   }
 
   private computeTradeStats(

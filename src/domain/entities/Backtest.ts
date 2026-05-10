@@ -5,6 +5,8 @@ import type {
   StrategySignal
 } from "../strategies/IStrategy.js";
 
+export type StrategyParamValue = number | string | boolean;
+
 export type TradeExitType =
   | "signal"
   | "stop-loss"
@@ -16,7 +18,16 @@ export interface BacktestRequest {
   period: string;
   interval: string;
   strategy: string;
-  strategyParams?: Record<string, number>;
+  strategyParams?: Record<string, StrategyParamValue>;
+}
+
+export interface TradeFill {
+  exitTime: Date;
+  exitPrice: number;
+  quantityPct: number;
+  returnPct: number;
+  exitType?: TradeExitType;
+  label?: string;
 }
 
 export interface Trade {
@@ -26,7 +37,9 @@ export interface Trade {
   entryPrice: number;
   exitPrice: number;
   returnPct: number;
+  commissionRate?: number;
   exitType?: TradeExitType;
+  fills?: TradeFill[];
 }
 
 export interface EquityPoint {

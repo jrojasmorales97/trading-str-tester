@@ -50,6 +50,25 @@ describe("BacktestRequestSchema", () => {
     expect(result.strategy).toBe("break-reentry-h4-range");
   });
 
+  it("acepta fractal-ema-trend como estrategia valida", () => {
+    const result = BacktestRequestSchema.parse({
+      ...validBase,
+      strategy: "fractal-ema-trend"
+    });
+
+    expect(result.strategy).toBe("fractal-ema-trend");
+  });
+
+  it("acepta vwap-maker-mean-reversion como estrategia valida", () => {
+    const result = BacktestRequestSchema.parse({
+      ...validBase,
+      strategy: "vwap-maker-mean-reversion",
+      strategyParams: { commissionRate: 0.0004, entryOffsetPct: 0.05 }
+    });
+
+    expect(result.strategy).toBe("vwap-maker-mean-reversion");
+  });
+
   it("acepta params ATR de break-reentry-h4-range", () => {
     const result = BacktestRequestSchema.parse({
       ...validBase,

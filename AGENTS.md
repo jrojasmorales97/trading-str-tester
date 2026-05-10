@@ -4,7 +4,7 @@
 
 - Nombre: Trading Strategy Tester
 - Objetivo: ejecutar backtests de estrategias de trading desde CLI.
-- Alcance V1: solo backtest, sin optimizacion automatica.
+- Alcance V1: backtest y optimizacion por grid manual desde CLI.
 
 ## Arquitectura
 
@@ -18,7 +18,8 @@
 ## Funcionalidades actuales
 
 - Backtest para `symbol`, `period`, `interval`, `strategy`
-- Estrategias `sma-crossover`, `rsi-ema`, `break-reentry-h4-range`
+- Optimizacion por grid con comando `optimize` y parametros `--grid` / `--param`
+- Estrategias `sma-crossover`, `rsi-ema`, `break-reentry-h4-range`, `liquidity-sweep`, `fractal-ema-trend`, `vwap-maker-mean-reversion`
 - Proveedor de datos Binance API (default, cripto)
 - Reporte CLI estructurado por bloques con metricas de riesgo, retorno, costes, consistencia y score de estrategia
 - Reporte visual HTML opcional con `--graphic` (velas, senales e indicadores por estrategia)

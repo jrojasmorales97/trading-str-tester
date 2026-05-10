@@ -190,6 +190,121 @@ describe("BacktestCalculator", () => {
     });
   });
 
+  describe("managed exits", () => {
+    it("ejecuta salida parcial y luego cierra el runner en take profit", () => {
+      const calculator = new BacktestCalculator(1000, 0);
+      const candles = customCandles([
+        { close: 100 },
+        { close: 100, high: 100, low: 100 },
+        { close: 104, high: 106, low: 99 },
+        { close: 109, high: 111, low: 107 }
+      ]);
+      const signals: StrategySignal[] = [
+        {
+          index: 1,
+          action: "buy",
+          entrySide: "long",
+          entryPrice: 100,
+          managedExit: {
+            stopLossPrice: 98,
+            takeProfitTargets: [
+              { quantityPct: 50, targetPrice: 105, label: "partial" },
+              { quantityPct: 50, targetPrice: 110, label: "runner" }
+            ]
+          }
+        }
+      ];
+
+      const result = calculator.run(candles, signals);
+
+      expect(result.trades).toHaveLength(1);
+      expect(result.trades[0]).toMatchObject({
+        exitType: "take-profit",
+        returnPct: 7.5
+      });
+      expect(result.trades[0]?.fills).toEqual([
+        expect.objectContaining({
+          exitPrice: 105,
+          quantityPct: 50,
+          exitType: "take-profit",
+          label: "partial"
+        }),
+        expect.objectContaining({
+          exitPrice: 110,
+          quantityPct: 50,
+          exitType: "take-profit",
+          label: "runner"
+        })
+      ]);
+      expect(result.equityCurve[2]?.equity).toBe(1025);
+      expect(result.metrics.finalCapital).toBe(1075);
+    });
+
+    it("activa break even y cierra el remanente al precio de entrada en la vela siguiente", () => {
+      const calculator = new BacktestCalculator(1000, 0);
+      const candles = customCandles([
+        { close: 100 },
+        { close: 100, high: 100, low: 100 },
+        { close: 103, high: 104.5, low: 99 },
+        { close: 100, high: 101, low: 99.5 }
+      ]);
+      const signals: StrategySignal[] = [
+        {
+          index: 1,
+          action: "buy",
+          entrySide: "long",
+          entryPrice: 100,
+          managedExit: {
+            stopLossPrice: 98,
+            breakEvenTriggerPrice: 104
+          }
+        }
+      ];
+
+      const result = calculator.run(candles, signals);
+
+      expect(result.trades).toHaveLength(1);
+      expect(result.trades[0]).toMatchObject({
+        exitPrice: 100,
+        exitType: "stop-loss",
+        returnPct: 0
+      });
+    });
+
+    it("mueve el stop del runner con trailing distance una vez activado", () => {
+      const calculator = new BacktestCalculator(1000, 0);
+      const candles = customCandles([
+        { close: 100 },
+        { close: 100, high: 100, low: 100 },
+        { close: 104, high: 105, low: 101 },
+        { close: 103, high: 103.5, low: 101.5 }
+      ]);
+      const signals: StrategySignal[] = [
+        {
+          index: 1,
+          action: "buy",
+          entrySide: "long",
+          entryPrice: 100,
+          managedExit: {
+            stopLossPrice: 98,
+            breakEvenTriggerPrice: 104,
+            trailingActivationPrice: 104,
+            trailingDistance: 2
+          }
+        }
+      ];
+
+      const result = calculator.run(candles, signals);
+
+      expect(result.trades).toHaveLength(1);
+      expect(result.trades[0]).toMatchObject({
+        exitPrice: 102,
+        exitType: "stop-loss",
+        returnPct: 2
+      });
+    });
+  });
+
   // ── Trade stats ───────────────────────────────────────────────────────────
 
   describe("trade stats", () => {

@@ -1,0 +1,128 @@
+//@version=5
+strategy("Fractal EMA Trend (2, 20/50/100)", overlay=true, initial_capital=100, pyramiding=0, default_qty_type=strategy.percent_of_equity, default_qty_value=100, commission_type=strategy.commission.percent, commission_value=0.05, process_orders_on_close=true)
+
+rr = input.float(2.0, "Reward/Risk", minval=0.1, step=0.1)
+fractalWindow = input.int(2, "Fractal Window", minval=1)
+emaFastLength = input.int(20, "EMA Fast", minval=1)
+emaMidLength = input.int(50, "EMA Mid / SL", minval=1)
+emaSlowLength = input.int(100, "EMA Slow", minval=1)
+confirmationMode = input.string("Close beyond EMA Fast", "Entry Confirmation", options=["Close beyond EMA Fast", "Break pivot candle", "Either"])
+slopeLookback = input.int(10, "EMA Mid Slope Lookback", minval=1)
+minSlopePct = input.float(0.0, "Min EMA Mid Slope %", minval=0.0, step=0.01)
+atrLength = input.int(14, "ATR Length", minval=1)
+minAtrPct = input.float(0.06, "Min ATR %", minval=0.0, step=0.01)
+maxAtrPct = input.float(1.5, "Max ATR % (0 = disabled)", minval=0.0, step=0.1)
+cooldownBars = input.int(60, "Cooldown Bars", minval=0)
+minRewardPct = input.float(0.18, "Min Reward %", minval=0.0, step=0.01)
+pivotAtrBuffer = input.float(0.1, "Pivot SL ATR Buffer", minval=0.0, step=0.05)
+useOppositeFractalTp = input.bool(false, "Limit TP by opposite fractal")
+exitOnEmaFastClose = input.bool(false, "Exit on EMA Fast close")
+
+emaFast = ta.ema(close, emaFastLength)
+emaMid = ta.ema(close, emaMidLength)
+emaSlow = ta.ema(close, emaSlowLength)
+atr = ta.atr(atrLength)
+atrPct = atr / close * 100
+
+fractalHigh = ta.pivothigh(high, fractalWindow, fractalWindow)
+fractalLow = ta.pivotlow(low, fractalWindow, fractalWindow)
+
+var float lastFractalHigh = na
+var float lastFractalLow = na
+var float activeLongSl = na
+var float activeLongTp = na
+var float activeShortSl = na
+var float activeShortTp = na
+var int lastEntryBar = na
+
+if not na(fractalHigh)
+    lastFractalHigh := fractalHigh
+
+if not na(fractalLow)
+    lastFractalLow := fractalLow
+
+if strategy.position_size == 0 and strategy.position_size[1] != 0
+    activeLongSl := na
+    activeLongTp := na
+    activeShortSl := na
+    activeShortTp := na
+
+bullTrend = emaFast > emaMid and emaMid > emaSlow
+bearTrend = emaFast < emaMid and emaMid < emaSlow
+
+emaMidSlopePct = na(emaMid[slopeLookback]) ? na : (emaMid - emaMid[slopeLookback]) / emaMid[slopeLookback] * 100
+bullSlopeOk = not na(emaMidSlopePct) and emaMidSlopePct > minSlopePct
+bearSlopeOk = not na(emaMidSlopePct) and emaMidSlopePct < -minSlopePct
+
+atrOk = atrPct >= minAtrPct and (maxAtrPct == 0 or atrPct <= maxAtrPct)
+cooldownOk = na(lastEntryBar) or bar_index - lastEntryBar >= cooldownBars
+flat = strategy.position_size == 0
+
+longPullbackOk = not na(fractalLow) and fractalLow < emaFast[fractalWindow] and fractalLow > emaMid[fractalWindow]
+shortPullbackOk = not na(fractalHigh) and fractalHigh > emaFast[fractalWindow] and fractalHigh < emaMid[fractalWindow]
+
+longCloseConfirm = close > emaFast
+shortCloseConfirm = close < emaFast
+longBreakConfirm = high > high[fractalWindow]
+shortBreakConfirm = low < low[fractalWindow]
+longConfirm = confirmationMode == "Close beyond EMA Fast" ? longCloseConfirm : confirmationMode == "Break pivot candle" ? longBreakConfirm : longCloseConfirm or longBreakConfirm
+shortConfirm = confirmationMode == "Close beyond EMA Fast" ? shortCloseConfirm : confirmationMode == "Break pivot candle" ? shortBreakConfirm : shortCloseConfirm or shortBreakConfirm
+
+longPivotStop = fractalLow - atr * pivotAtrBuffer
+longSl = math.max(emaMid, longPivotStop)
+longRisk = close - longSl
+longRawTp = close + longRisk * rr
+longFractalTp = useOppositeFractalTp and not na(lastFractalHigh) and lastFractalHigh > close ? math.min(longRawTp, lastFractalHigh) : longRawTp
+longRewardPct = (longFractalTp - close) / close * 100
+longRiskOk = longSl < close and longRisk > syminfo.mintick and longFractalTp > close + syminfo.mintick and longRewardPct >= minRewardPct
+
+shortPivotStop = fractalHigh + atr * pivotAtrBuffer
+shortSl = math.min(emaMid, shortPivotStop)
+shortRisk = shortSl - close
+shortRawTp = close - shortRisk * rr
+shortFractalTp = useOppositeFractalTp and not na(lastFractalLow) and lastFractalLow < close ? math.max(shortRawTp, lastFractalLow) : shortRawTp
+shortRewardPct = (close - shortFractalTp) / close * 100
+shortRiskOk = shortSl > close and shortRisk > syminfo.mintick and shortFractalTp < close - syminfo.mintick and shortRewardPct >= minRewardPct
+
+longSignal = flat and cooldownOk and bullTrend and bullSlopeOk and atrOk and longPullbackOk and longConfirm and longRiskOk
+shortSignal = flat and cooldownOk and bearTrend and bearSlopeOk and atrOk and shortPullbackOk and shortConfirm and shortRiskOk
+
+if longSignal
+    activeLongSl := longSl
+    activeLongTp := longFractalTp
+    activeShortSl := na
+    activeShortTp := na
+    lastEntryBar := bar_index
+    strategy.entry("Long", strategy.long)
+
+if shortSignal
+    activeShortSl := shortSl
+    activeShortTp := shortFractalTp
+    activeLongSl := na
+    activeLongTp := na
+    lastEntryBar := bar_index
+    strategy.entry("Short", strategy.short)
+
+if strategy.position_size > 0 and not na(activeLongSl) and not na(activeLongTp)
+    strategy.exit("Long Exit", from_entry="Long", stop=activeLongSl, limit=activeLongTp)
+
+if strategy.position_size < 0 and not na(activeShortSl) and not na(activeShortTp)
+    strategy.exit("Short Exit", from_entry="Short", stop=activeShortSl, limit=activeShortTp)
+
+if exitOnEmaFastClose and strategy.position_size > 0 and close < emaFast
+    strategy.close("Long", comment="EMA Fast close")
+
+if exitOnEmaFastClose and strategy.position_size < 0 and close > emaFast
+    strategy.close("Short", comment="EMA Fast close")
+
+plot(emaFast, "EMA Fast", color=color.orange, linewidth=2)
+plot(emaMid, "EMA Mid / SL", color=color.lime, linewidth=2)
+plot(emaSlow, "EMA Slow", color=color.aqua, linewidth=2)
+plot(strategy.position_size > 0 ? activeLongSl : strategy.position_size < 0 ? activeShortSl : na, "Active SL", color=color.red, style=plot.style_linebr)
+plot(strategy.position_size > 0 ? activeLongTp : strategy.position_size < 0 ? activeShortTp : na, "Active TP", color=color.green, style=plot.style_linebr)
+
+plotshape(not na(fractalLow), title="Fractal Low", style=shape.triangleup, location=location.belowbar, offset=-fractalWindow, color=color.new(color.lime, 0), size=size.tiny)
+plotshape(not na(fractalHigh), title="Fractal High", style=shape.triangledown, location=location.abovebar, offset=-fractalWindow, color=color.new(color.red, 0), size=size.tiny)
+
+plotshape(longSignal, title="Long Entry", style=shape.labelup, location=location.belowbar, color=color.new(color.green, 0), text="LONG", textcolor=color.white, size=size.tiny)
+plotshape(shortSignal, title="Short Entry", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0), text="SHORT", textcolor=color.white, size=size.tiny)
