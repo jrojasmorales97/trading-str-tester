@@ -7,6 +7,11 @@ import { renderBanner, error } from "./interfaces/cli/ui/theme.js";
 
 const program = new Command();
 
+function parseBoolean(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  return normalized === "true" || normalized === "1" || normalized === "yes";
+}
+
 renderBanner();
 
 program
@@ -65,6 +70,10 @@ program
   .option("--commission-rate <number>", "Comision por lado como decimal. 0.0004 = 0.04% (vwap-maker-mean-reversion)", Number)
   .option("--enable-longs <number>", "Activar longs 1/0 (vwap-maker-mean-reversion)", Number)
   .option("--enable-shorts <number>", "Activar shorts 1/0 (vwap-maker-mean-reversion)", Number)
+  .option("--enable-trend-filter <boolean>", "Activar filtro HTF EMA (vwap-maker-mean-reversion)", parseBoolean)
+  .option("--trend-filter-timeframe <interval>", "Timeframe HTF para filtro EMA (vwap-maker-mean-reversion)")
+  .option("--trend-filter-ema-length <number>", "Longitud EMA HTF (vwap-maker-mean-reversion)", Number)
+  .option("--trend-filter-mode <mode>", "Modo filtro HTF (vwap-maker-mean-reversion)")
   .option("--diagnostics", "Imprime diagnosticos adicionales")
   .option("--top-drawdowns <number>", "Numero de drawdowns a mostrar", Number)
   .option("--export-trades <path>", "Exporta trades a CSV")

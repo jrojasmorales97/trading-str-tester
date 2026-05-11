@@ -61,7 +61,8 @@ export class BacktestStrategyUseCase {
       visual: {
         strategyName: strategy.name,
         signals,
-        indicatorSeries: visualData?.indicatorSeries ?? []
+        indicatorSeries: visualData?.indicatorSeries ?? [],
+        ...(visualData?.diagnostics ? { diagnostics: visualData.diagnostics } : {})
       }
     };
   }

@@ -26,7 +26,11 @@ const TEST_OPTIONS: VwapMakerMeanReversionOptions = {
   maxHoldBars: 30,
   commissionRate: 0.0004,
   enableLongs: true,
-  enableShorts: true
+  enableShorts: true,
+  enableTrendFilter: false,
+  trendFilterTimeframe: "5m",
+  trendFilterEmaLength: 200,
+  trendFilterMode: "shorts-below-ema"
 };
 
 function candle(
@@ -114,6 +118,31 @@ describe("VwapMakerMeanReversionStrategy", () => {
     ]);
     visual.indicatorSeries.forEach((series) => {
       expect(series.values).toHaveLength(candles.length);
+    });
+  });
+
+  it("bloquea shorts cuando el filtro HTF esta activo", () => {
+    const strategy = new VwapMakerMeanReversionStrategy({
+      ...TEST_OPTIONS,
+      enableTrendFilter: true,
+      trendFilterTimeframe: "5m",
+      trendFilterEmaLength: 2
+    });
+    const candles = [
+      ...baseCandles(),
+      candle(100.04, { open: 100, high: 100.04, low: 100 }, 80),
+      candle(100.02, { open: 100.04, high: 100.07, low: 100 }, 81),
+      candle(100, { high: 100, low: 100 }, 82)
+    ];
+
+    const visual = strategy.generateVisualData(candles);
+
+    expect(visual.signals).toHaveLength(0);
+    expect(visual.diagnostics?.trendFilter?.stats).toMatchObject({
+      totalShortSignals: 1,
+      blockedShortSignals: 1,
+      allowedShortSignals: 0,
+      executedTradesWithFilter: 0
     });
   });
 });

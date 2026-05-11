@@ -19,6 +19,12 @@ Permitir ejecucion scriptable sin prompts interactivos.
 | `--min-breakout-atr` | number | Minimo de ruptura en multiplos de ATR para `break-reentry-h4-range` (default: `0.2`) |
 | `--stop-buffer-atr` | number | Buffer del stop en multiplos de ATR para `break-reentry-h4-range` (default: `0.15`) |
 | `--atr-period` | number | Periodo ATR para filtros/stop en `break-reentry-h4-range` (default: `14`) |
+| `--enable-longs` | number | Activar longs 1/0 (vwap-maker-mean-reversion) |
+| `--enable-shorts` | number | Activar shorts 1/0 (vwap-maker-mean-reversion) |
+| `--enable-trend-filter` | boolean | Activa filtro HTF EMA para shorts (vwap-maker-mean-reversion) |
+| `--trend-filter-timeframe` | string | Timeframe HTF (ej: `5m`) para filtro EMA (vwap-maker-mean-reversion) |
+| `--trend-filter-ema-length` | number | Longitud EMA HTF (vwap-maker-mean-reversion) |
+| `--trend-filter-mode` | string | Modo filtro HTF (vwap-maker-mean-reversion). Default: `shorts-below-ema` |
 | `--diagnostics` | boolean | Agrega diagnosticos al final del reporte de backtest |
 | `--top-drawdowns` | number | Numero de drawdowns a mostrar en diagnosticos (default: `3`) |
 | `--export-trades` | string | Exporta trades a CSV con una fila por trade |

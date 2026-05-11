@@ -65,6 +65,10 @@ export interface BacktestCliOptions {
   commissionRate?: number;
   enableLongs?: number;
   enableShorts?: number;
+  enableTrendFilter?: boolean;
+  trendFilterTimeframe?: string;
+  trendFilterEmaLength?: number;
+  trendFilterMode?: string;
   diagnostics?: boolean;
   topDrawdowns?: number;
   exportTrades?: string;
@@ -203,6 +207,12 @@ function printEquivalentCommand(input: BacktestRequest): void {
     cmdParts.push(`--sl-pct ${params["slPct"] ?? 0.6}`);
     cmdParts.push(`--entry-offset-pct ${params["entryOffsetPct"] ?? 0.05}`);
     cmdParts.push(`--commission-rate ${params["commissionRate"] ?? 0.0004}`);
+    if (params["enableTrendFilter"]) {
+      cmdParts.push(`--enable-trend-filter true`);
+      cmdParts.push(`--trend-filter-timeframe ${params["trendFilterTimeframe"] ?? "5m"}`);
+      cmdParts.push(`--trend-filter-ema-length ${params["trendFilterEmaLength"] ?? 200}`);
+      cmdParts.push(`--trend-filter-mode ${params["trendFilterMode"] ?? "shorts-below-ema"}`);
+    }
   }
 
   console.log(`\n  ${dim("Equivalent command:")}`);
@@ -318,7 +328,11 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       maxHoldBars: options.maxHoldBars ?? 30,
       commissionRate: options.commissionRate ?? 0.0004,
       enableLongs: options.enableLongs ?? 1,
-      enableShorts: options.enableShorts ?? 1
+      enableShorts: options.enableShorts ?? 1,
+      enableTrendFilter: options.enableTrendFilter ?? false,
+      trendFilterTimeframe: options.trendFilterTimeframe ?? "5m",
+      trendFilterEmaLength: options.trendFilterEmaLength ?? 200,
+      trendFilterMode: options.trendFilterMode ?? "shorts-below-ema"
     });
   }
 
@@ -399,6 +413,10 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
   const commissionRate = options.commissionRate ?? 0.0004;
   const enableLongs = options.enableLongs ?? 1;
   const enableShorts = options.enableShorts ?? 1;
+  const enableTrendFilter = options.enableTrendFilter ?? false;
+  const trendFilterTimeframe = options.trendFilterTimeframe ?? "5m";
+  const trendFilterEmaLength = options.trendFilterEmaLength ?? 200;
+  const trendFilterMode = options.trendFilterMode ?? "shorts-below-ema";
 
   if (strategy === "sma-crossover") {
     shortWindow = await selectOrNumber({
@@ -530,7 +548,11 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
     maxHoldBars,
     commissionRate,
     enableLongs,
-    enableShorts
+    enableShorts,
+    enableTrendFilter,
+    trendFilterTimeframe,
+    trendFilterEmaLength,
+    trendFilterMode
   });
 }
 
@@ -579,6 +601,10 @@ function buildRequest(input: {
   commissionRate: number;
   enableLongs: number;
   enableShorts: number;
+  enableTrendFilter: boolean;
+  trendFilterTimeframe: string;
+  trendFilterEmaLength: number;
+  trendFilterMode: string;
 }): BacktestRequest {
   const strategyParams: Record<string, StrategyParamValue> =
     input.strategy === "rsi-ema"
@@ -632,7 +658,11 @@ function buildRequest(input: {
                   maxHoldBars: input.maxHoldBars,
                   commissionRate: input.commissionRate,
                   enableLongs: input.enableLongs,
-                  enableShorts: input.enableShorts
+                  enableShorts: input.enableShorts,
+                  enableTrendFilter: input.enableTrendFilter,
+                  trendFilterTimeframe: input.trendFilterTimeframe,
+                  trendFilterEmaLength: input.trendFilterEmaLength,
+                  trendFilterMode: input.trendFilterMode
                 }
             : {};
 

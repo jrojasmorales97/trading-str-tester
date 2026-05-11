@@ -82,7 +82,11 @@ export class StrategyFactory implements IStrategyFactory {
         maxHoldBars: numberParam(params, "maxHoldBars", 30),
         commissionRate: numberParam(params, "commissionRate", 0.0004),
         enableLongs: booleanParam(params, "enableLongs", true),
-        enableShorts: booleanParam(params, "enableShorts", true)
+        enableShorts: booleanParam(params, "enableShorts", true),
+        enableTrendFilter: booleanParam(params, "enableTrendFilter", false),
+        trendFilterTimeframe: stringParam(params, "trendFilterTimeframe", "5m"),
+        trendFilterEmaLength: numberParam(params, "trendFilterEmaLength", 200),
+        trendFilterMode: stringParam(params, "trendFilterMode", "shorts-below-ema")
       });
     }
 
@@ -119,4 +123,13 @@ function booleanParam(
   if (typeof value === "boolean") return value;
   if (typeof value === "number") return value !== 0;
   return fallback;
+}
+
+function stringParam(
+  params: Record<string, StrategyParamValue> | undefined,
+  key: string,
+  fallback: string
+): string {
+  const value = params?.[key];
+  return typeof value === "string" && value.length > 0 ? value : fallback;
 }

@@ -955,6 +955,18 @@ export function printBacktestReport(
   console.log(row("Interval", chalk.white(request.interval)));
   console.log(row("Strategy", accent(request.strategy)));
   console.log(row("Params", paramsStr));
+  const trendFilterConfig = result.visual?.diagnostics?.trendFilter?.config;
+  if (trendFilterConfig) {
+    console.log(
+      row(
+        "Trend Filter",
+        trendFilterConfig.enableTrendFilter ? ok("enabled") : dim("disabled")
+      )
+    );
+    console.log(row("Trend TF", chalk.white(trendFilterConfig.trendFilterTimeframe)));
+    console.log(row("Trend EMA", chalk.white(String(trendFilterConfig.trendFilterEmaLength))));
+    console.log(row("Trend Mode", chalk.white(trendFilterConfig.trendFilterMode)));
+  }
   console.log(row("Run Date", chalk.white(runDate)));
   console.log(row("Data Range", dataRange));
   console.log(row("Candles", chalk.white(String(candles.length))));
@@ -1191,6 +1203,20 @@ export function printBacktestReport(
           { value: fmtNum(rowData.profitFactor, 2), width: 6, align: "right" },
           { value: fmtSigned(rowData.netPnlPct, 2), width: 9, align: "right" }
         ])
+      );
+    }
+
+    const trendStats = result.visual?.diagnostics?.trendFilter?.stats;
+    if (trendStats) {
+      console.log();
+      console.log(sectionHeader("12.5 · TREND FILTER STATS"));
+      console.log();
+      console.log(row("totalShortSignals", String(trendStats.totalShortSignals)));
+      console.log(row("blockedShortSignals", String(trendStats.blockedShortSignals)));
+      console.log(row("allowedShortSignals", String(trendStats.allowedShortSignals)));
+      console.log(row("blockedSignalPct", fmtPctNoSign(trendStats.blockedSignalPct, 2)));
+      console.log(
+        row("executedTradesWithFilter", String(trendStats.executedTradesWithFilter))
       );
     }
   }

@@ -36,9 +36,30 @@ export interface StrategyIndicatorSeries {
   values: Array<number | null>;
 }
 
+export interface TrendFilterStats {
+  totalShortSignals: number;
+  blockedShortSignals: number;
+  allowedShortSignals: number;
+  blockedSignalPct: number;
+  executedTradesWithFilter: number;
+}
+
+export interface StrategyDiagnostics {
+  trendFilter?: {
+    stats: TrendFilterStats;
+    config: {
+      enableTrendFilter: boolean;
+      trendFilterTimeframe: string;
+      trendFilterEmaLength: number;
+      trendFilterMode: string;
+    };
+  };
+}
+
 export interface StrategyVisualData {
   signals: StrategySignal[];
   indicatorSeries: StrategyIndicatorSeries[];
+  diagnostics?: StrategyDiagnostics;
 }
 
 export interface IStrategy {

@@ -28,6 +28,10 @@ export interface VwapMakerMeanReversionOptions {
   commissionRate: number;
   enableLongs: boolean;
   enableShorts: boolean;
+  enableTrendFilter: boolean;
+  trendFilterTimeframe: string;
+  trendFilterEmaLength: number;
+  trendFilterMode: string;
 }
 
 interface PendingOrder {
@@ -36,6 +40,7 @@ interface PendingOrder {
   limitPrice: number;
   stopLossPrice: number;
   takeProfitPrice: number;
+  trendFilterAllowed?: boolean;
 }
 
 interface VirtualPosition {
@@ -66,7 +71,11 @@ const DEFAULT_OPTIONS: VwapMakerMeanReversionOptions = {
   maxHoldBars: 30,
   commissionRate: 0.0004,
   enableLongs: true,
-  enableShorts: true
+  enableShorts: true,
+  enableTrendFilter: false,
+  trendFilterTimeframe: "5m",
+  trendFilterEmaLength: 200,
+  trendFilterMode: "shorts-below-ema"
 };
 
 export class VwapMakerMeanReversionStrategy implements IStrategy {
@@ -89,6 +98,13 @@ export class VwapMakerMeanReversionStrategy implements IStrategy {
     const stdev = this.computeRollingStdev(candles, this.options.bandLength);
     const rsi = this.computeRsi(candles, this.options.rsiLength);
     const atr = this.computeAtr(candles, this.options.atrLength);
+    const trendEma = this.options.enableTrendFilter
+      ? this.computeHtfEma(
+          candles,
+          this.options.trendFilterTimeframe,
+          this.options.trendFilterEmaLength
+        )
+      : new Array<number | undefined>(candles.length).fill(undefined);
     const upperBand = new Array<number | null>(candles.length).fill(null);
     const lowerBand = new Array<number | null>(candles.length).fill(null);
     const pendingLongSeries = new Array<number | null>(candles.length).fill(null);
@@ -98,6 +114,12 @@ export class VwapMakerMeanReversionStrategy implements IStrategy {
     let pendingOrder: PendingOrder | null = null;
     let virtualPosition: VirtualPosition | null = null;
     let lastEntryIndex: number | null = null;
+    const trendStats = {
+      totalShortSignals: 0,
+      blockedShortSignals: 0,
+      allowedShortSignals: 0,
+      executedTradesWithFilter: 0
+    };
 
     for (let index = 0; index < candles.length; index += 1) {
       const candle = candles[index];
@@ -139,6 +161,13 @@ export class VwapMakerMeanReversionStrategy implements IStrategy {
             takeProfitPrice: this.roundPrice(pendingOrder.takeProfitPrice),
             commissionRate: this.options.commissionRate
           });
+          if (
+            pendingOrder.side === "short" &&
+            this.options.enableTrendFilter &&
+            pendingOrder.trendFilterAllowed
+          ) {
+            trendStats.executedTradesWithFilter += 1;
+          }
           virtualPosition = {
             side: pendingOrder.side,
             entryIndex: index,
@@ -206,10 +235,22 @@ export class VwapMakerMeanReversionStrategy implements IStrategy {
         shortLimitPrice > candle.close &&
         currentRsi >= this.options.rsiHigh
       ) {
-        pendingOrder = this.createPendingOrder("short", index, shortLimitPrice);
-        pendingShortSeries[index] = Number(shortLimitPrice.toFixed(6));
+        trendStats.totalShortSignals += 1;
+        const trendAllowed = this.isShortTrendAllowed(candle, trendEma[index]);
+
+        if (this.options.enableTrendFilter && !trendAllowed) {
+          trendStats.blockedShortSignals += 1;
+        } else {
+          trendStats.allowedShortSignals += 1;
+          pendingOrder = this.createPendingOrder("short", index, shortLimitPrice, trendAllowed);
+          pendingShortSeries[index] = Number(shortLimitPrice.toFixed(6));
+        }
       }
     }
+
+    const blockedSignalPct = trendStats.totalShortSignals === 0
+      ? 0
+      : Number(((trendStats.blockedShortSignals / trendStats.totalShortSignals) * 100).toFixed(2));
 
     return {
       signals,
@@ -256,7 +297,24 @@ export class VwapMakerMeanReversionStrategy implements IStrategy {
           color: "#a78bfa",
           values: rsi.map((value) => (value === undefined ? null : Number(value.toFixed(6))))
         }
-      ]
+      ],
+      diagnostics: {
+        trendFilter: {
+          stats: {
+            totalShortSignals: trendStats.totalShortSignals,
+            blockedShortSignals: trendStats.blockedShortSignals,
+            allowedShortSignals: trendStats.allowedShortSignals,
+            blockedSignalPct,
+            executedTradesWithFilter: trendStats.executedTradesWithFilter
+          },
+          config: {
+            enableTrendFilter: this.options.enableTrendFilter,
+            trendFilterTimeframe: this.options.trendFilterTimeframe,
+            trendFilterEmaLength: this.options.trendFilterEmaLength,
+            trendFilterMode: this.options.trendFilterMode
+          }
+        }
+      }
     };
   }
 
@@ -266,7 +324,8 @@ export class VwapMakerMeanReversionStrategy implements IStrategy {
       ["rsiLength", options.rsiLength],
       ["orderExpiryBars", options.orderExpiryBars],
       ["atrLength", options.atrLength],
-      ["maxHoldBars", options.maxHoldBars]
+      ["maxHoldBars", options.maxHoldBars],
+      ["trendFilterEmaLength", options.trendFilterEmaLength]
     ] as const;
 
     for (const [name, value] of integerFields) {
@@ -298,6 +357,12 @@ export class VwapMakerMeanReversionStrategy implements IStrategy {
         throw new Error(`${name} debe ser mayor o igual que 0.`);
       }
     }
+
+    if (options.trendFilterMode !== "shorts-below-ema") {
+      throw new Error("trendFilterMode no soportado.");
+    }
+
+    this.parseTimeframeToMs(options.trendFilterTimeframe);
   }
 
   private roundPrice(price: number): number {
@@ -307,7 +372,8 @@ export class VwapMakerMeanReversionStrategy implements IStrategy {
   private createPendingOrder(
     side: PositionSide,
     createdIndex: number,
-    limitPrice: number
+    limitPrice: number,
+    trendFilterAllowed?: boolean
   ): PendingOrder {
     return {
       side,
@@ -318,8 +384,25 @@ export class VwapMakerMeanReversionStrategy implements IStrategy {
         : limitPrice * (1 + this.options.slPct / 100),
       takeProfitPrice: side === "long"
         ? limitPrice * (1 + this.options.tpPct / 100)
-        : limitPrice * (1 - this.options.tpPct / 100)
+        : limitPrice * (1 - this.options.tpPct / 100),
+      ...(trendFilterAllowed !== undefined ? { trendFilterAllowed } : {})
     };
+  }
+
+  private isShortTrendAllowed(candle: Candle, emaValue: number | undefined): boolean {
+    if (!this.options.enableTrendFilter) {
+      return true;
+    }
+
+    if (emaValue === undefined) {
+      return false;
+    }
+
+    if (this.options.trendFilterMode === "shorts-below-ema") {
+      return candle.close <= emaValue;
+    }
+
+    return true;
   }
 
   private isPendingOrderFilled(order: PendingOrder, candle: Candle): boolean {
@@ -504,5 +587,70 @@ export class VwapMakerMeanReversionStrategy implements IStrategy {
     const month = String(date.getUTCMonth() + 1).padStart(2, "0");
     const day = String(date.getUTCDate()).padStart(2, "0");
     return `${year}-${month}-${day}`;
+  }
+
+  private parseTimeframeToMs(timeframe: string): number {
+    const match = timeframe.match(/^(\d+)(m|h|d)$/);
+    if (!match) {
+      throw new Error(`trendFilterTimeframe invalido: ${timeframe}.`);
+    }
+
+    const value = Number(match[1]);
+    const unit = match[2];
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new Error(`trendFilterTimeframe invalido: ${timeframe}.`);
+    }
+
+    if (unit === "m") return value * 60 * 1000;
+    if (unit === "h") return value * 60 * 60 * 1000;
+    return value * 24 * 60 * 60 * 1000;
+  }
+
+  private computeHtfEma(
+    candles: Candle[],
+    timeframe: string,
+    length: number
+  ): Array<number | undefined> {
+    const emaValues: Array<number | undefined> = new Array(candles.length).fill(undefined);
+    const bucketMs = this.parseTimeframeToMs(timeframe);
+    const k = 2 / (length + 1);
+    const seed: number[] = [];
+    let ema: number | undefined;
+    let lastEma: number | undefined;
+    let currentBucketStart: number | null = null;
+    let bucketClose: number | null = null;
+
+    for (let i = 0; i < candles.length; i += 1) {
+      const candle = candles[i];
+      if (!candle) {
+        continue;
+      }
+
+      const bucketStart = Math.floor(candle.timestamp.getTime() / bucketMs) * bucketMs;
+
+      if (currentBucketStart === null) {
+        currentBucketStart = bucketStart;
+      }
+
+      if (bucketStart !== currentBucketStart) {
+        if (bucketClose !== null) {
+          seed.push(bucketClose);
+          if (seed.length === length && ema === undefined) {
+            ema = seed.reduce((acc, v) => acc + v, 0) / length;
+            lastEma = ema;
+          } else if (seed.length > length && ema !== undefined) {
+            ema = ema + k * (bucketClose - ema);
+            lastEma = ema;
+          }
+        }
+
+        currentBucketStart = bucketStart;
+      }
+
+      bucketClose = candle.close;
+      emaValues[i] = lastEma;
+    }
+
+    return emaValues;
   }
 }

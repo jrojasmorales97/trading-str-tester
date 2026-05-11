@@ -17,6 +17,8 @@ La estrategia no emite una entrada al detectar la condicion. Primero crea una or
 - La orden expira tras `orderExpiryBars` velas si no se toca.
 - TP y SL son porcentuales sobre el precio limite.
 - La senal usa `commissionRate` por trade para modelar comision maker/intermedia.
+- Modo short-only: desactiva longs con `enableLongs=0` y deja `enableShorts=1`.
+- Filtro HTF EMA opcional: permite shorts solo si `close <= EMA(HTF)`.
 
 ## Defaults Validados (Top Grid PEPE 30d)
 
@@ -30,6 +32,12 @@ La estrategia no emite una entrada al detectar la condicion. Primero crea una or
 - `entryOffsetPct`: `0.05`
 - `orderExpiryBars`: `2`
 - `commissionRate`: `0.0004` (`0.04%` por lado)
+- `enableLongs`: `true`
+- `enableShorts`: `true`
+- `enableTrendFilter`: `false`
+- `trendFilterTimeframe`: `5m`
+- `trendFilterEmaLength`: `200`
+- `trendFilterMode`: `shorts-below-ema`
 
 ## Resultados Top Config (PEPE-USD 30d 1m)
 
@@ -48,6 +56,12 @@ El backtester simula que una limit se ejecuta si la vela toca el precio. Esto si
 
 ```bash
 npx tsx src/index.ts backtest --symbol PEPE-USD --period 30d --interval 1m --strategy vwap-maker-mean-reversion --entry-offset-pct 0.05 --commission-rate 0.0004 --tp-pct 0.25 --sl-pct 1.0
+```
+
+## Ejemplo short-only con filtro HTF
+
+```bash
+npx tsx src/index.ts backtest --symbol PEPE-USD --from 2025-11-12 --to 2026-05-11 --interval 1m --strategy vwap-maker-mean-reversion --enable-longs 0 --enable-shorts 1 --enable-trend-filter true --trend-filter-timeframe 5m --trend-filter-ema-length 200 --trend-filter-mode shorts-below-ema
 ```
 
 ## Pine Script

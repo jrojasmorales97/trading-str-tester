@@ -1,6 +1,7 @@
 import type { Candle } from "./Candle.js";
 import type {
   PositionSide,
+  StrategyDiagnostics,
   StrategyIndicatorSeries,
   StrategySignal
 } from "../strategies/IStrategy.js";
@@ -92,6 +93,7 @@ export interface BacktestVisualData {
   strategyName: string;
   signals: StrategySignal[];
   indicatorSeries: StrategyIndicatorSeries[];
+  diagnostics?: StrategyDiagnostics;
 }
 
 export interface BacktestResult {
