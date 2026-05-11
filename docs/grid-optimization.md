@@ -40,9 +40,7 @@ npx tsx src/index.ts optimize \
 | `--max-drawdown` | Filtra resultados con drawdown superior a este porcentaje |
 | `--workers` | Fuerza un numero concreto de workers. `1` obliga modo serial |
 | `--no-parallel` | Desactiva workers y usa evaluacion serial |
-| `--heatmap-x` | Parametro para eje X del heatmap. Debe usarse junto con `--heatmap-y` |
-| `--heatmap-y` | Parametro para eje Y del heatmap. Debe usarse junto con `--heatmap-x` |
-| `--heatmap-slices` | Numero maximo de slices para grids con 3 o mas parametros. Default: `3` |
+| `--heat-map` | Par de parametros para un heatmap. Se puede repetir. Ej: `rsi-low,rsi-high` |
 
 ## Notas
 
@@ -75,13 +73,10 @@ npx tsx src/index.ts optimize \
 
 ## Reglas del heatmap
 
-- Con `0` parametros grid, el heatmap no se puede construir.
-- Con `1` parametro grid, se muestra una tira 1D.
-- Con `2` parametros grid, se muestra una matriz unica.
-- Con `3` o mas parametros grid:
-  - si se pasan `--heatmap-x` y `--heatmap-y`, esos ejes mandan;
-  - si no se pasan, se eligen automaticamente los 2 parametros con mayor cardinalidad;
-  - el resto de dimensiones se renderizan como slices adicionales hasta `--heatmap-slices`.
+- El comando requiere al menos un `--heat-map`.
+- Cada `--heat-map` debe tener el formato `paramA,paramB` (solo pares 2D).
+- Solo se renderizan los heatmaps solicitados, en el orden recibido.
+- Todos los parametros del par deben existir en el grid, o el comando aborta.
 - Cuando no hay color disponible (`NO_COLOR`, salida no ANSI, etc.), el heatmap sigue mostrando valores y `--` para huecos vacios, sin escapes ANSI.
 
 ## Recomendaciones practicas
@@ -89,7 +84,7 @@ npx tsx src/index.ts optimize \
 - Evita grids enormes. Aunque ahora haya paralelismo, cada combinacion sigue ejecutando backtest completo.
 - Empieza con coarse scans pequenos y luego estrecha el rango con un segundo optimize.
 - Usa `--no-parallel` para comparar resultados o medir overhead en grids pequenos.
-- Usa `--heatmap-x` y `--heatmap-y` cuando quieras forzar una lectura concreta de un grid 3D o 4D.
+- Usa `--heat-map` cuando quieras forzar lecturas concretas de un grid 3D o 4D.
 
 ## Ejemplo con orden robusto
 
@@ -104,8 +99,7 @@ npx tsx src/index.ts optimize \
   --param entry-offset-pct=0.05 \
   --param commission-rate=0.0004 \
   --sort-by robust-score \
-  --heatmap-x tp-pct \
-  --heatmap-y sl-pct \
+  --heat-map tp-pct,sl-pct \
   --min-trades 30 \
   --max-drawdown 5 \
   --top 10
@@ -129,7 +123,8 @@ npx tsx src/index.ts optimize \
   --grid entry-offset-pct=0.05,0.08 \
   --param commission-rate=0.0004 \
   --sort-by score \
-  --heatmap-slices 2 \
+  --heat-map rsi-low,rsi-high \
+  --heat-map band-length,band-mult \
   --min-trades 30 \
   --max-drawdown 6 \
   --top 20 \

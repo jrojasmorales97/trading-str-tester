@@ -69,6 +69,39 @@ describe("BacktestRequestSchema", () => {
     expect(result.strategy).toBe("vwap-maker-mean-reversion");
   });
 
+  it("acepta from/to sin period", () => {
+    const result = BacktestRequestSchema.parse({
+      ...validBase,
+      period: undefined,
+      from: "2025-11-12",
+      to: "2026-05-11"
+    });
+
+    expect(result.from).toBe("2025-11-12");
+    expect(result.to).toBe("2026-05-11");
+  });
+
+  it("rechaza from/to incompletos", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        period: undefined,
+        from: "2025-11-12"
+      })
+    ).toThrow();
+  });
+
+  it("rechaza from posterior a to", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        period: undefined,
+        from: "2026-05-12",
+        to: "2026-05-11"
+      })
+    ).toThrow();
+  });
+
   it("acepta params ATR de break-reentry-h4-range", () => {
     const result = BacktestRequestSchema.parse({
       ...validBase,

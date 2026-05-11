@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { runBacktest } from "../../../src/interfaces/cli/commands/backtest.js";
 import type { IMarketDataProvider } from "../../../src/application/ports/IMarketDataProvider.js";
@@ -64,12 +64,18 @@ const fakeBreakReentryStrategyFactory: IStrategyFactory = {
 };
 
 const generatedGraphicFiles: string[] = [];
+const generatedTradeFiles: string[] = [];
 
 afterEach(async () => {
   for (const filePath of generatedGraphicFiles) {
     await rm(filePath, { force: true });
   }
   generatedGraphicFiles.length = 0;
+
+  for (const filePath of generatedTradeFiles) {
+    await rm(filePath, { force: true });
+  }
+  generatedTradeFiles.length = 0;
 });
 
 describe("CLI backtest", () => {
@@ -159,5 +165,38 @@ describe("CLI backtest", () => {
     expect(payload).not.toBeNull();
     expect(payload?.filePath).toBe(outputPath);
     expect(payload?.fileUrl.startsWith("file://")).toBe(true);
+  });
+
+  it("exporta trades a CSV cuando --export-trades esta activo", async () => {
+    const outputPath = resolve(
+      process.cwd(),
+      "reports",
+      `test-trades-${Date.now()}.csv`
+    );
+    generatedTradeFiles.push(outputPath);
+
+    await expect(
+      runBacktest(
+        {
+          symbol: "BTC-USD",
+          period: "6mo",
+          interval: "1d",
+          strategy: "sma-crossover",
+          shortWindow: 10,
+          longWindow: 30,
+          exportTrades: outputPath
+        },
+        {
+          marketDataProvider: fakeProvider,
+          strategyFactory: fakeStrategyFactory
+        }
+      )
+    ).resolves.not.toThrow();
+
+    const csv = await readFile(outputPath, "utf-8");
+    const [headerLine] = csv.split("\n");
+    expect(headerLine).toBe(
+      "tradeId,side,entryTime,exitTime,entryPrice,exitPrice,netPnlPct,grossPnlPct,feesPaid,exitReason,barsHeld"
+    );
   });
 });

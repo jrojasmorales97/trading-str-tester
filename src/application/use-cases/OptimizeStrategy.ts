@@ -41,7 +41,9 @@ export interface OptimizationRobustMetadata {
 
 export interface OptimizeStrategyRequest {
   symbol: string;
-  period: string;
+  period?: string;
+  from?: string;
+  to?: string;
   interval: string;
   strategy: string;
   baseStrategyParams?: Record<string, StrategyParamValue>;
@@ -51,9 +53,7 @@ export interface OptimizeStrategyRequest {
   maxCombinations?: number;
   minTrades?: number;
   maxDrawdownPct?: number;
-  heatmapX?: string;
-  heatmapY?: string;
-  heatmapSlices?: number;
+  heatmaps?: Array<{ xKey: string; yKey: string }>;
 }
 
 export interface OptimizationRunResult {
@@ -126,7 +126,9 @@ export class OptimizeStrategyUseCase {
 
     BacktestRequestSchema.parse({
       symbol: input.symbol,
-      period: input.period,
+      ...(input.period ? { period: input.period } : {}),
+      ...(input.from ? { from: input.from } : {}),
+      ...(input.to ? { to: input.to } : {}),
       interval: input.interval,
       strategy: input.strategy,
       ...(input.baseStrategyParams ? { strategyParams: input.baseStrategyParams } : {})
@@ -148,6 +150,8 @@ export class OptimizeStrategyUseCase {
     const candles = await this.marketDataProvider.getCandles({
       symbol: input.symbol,
       period: input.period,
+      from: input.from,
+      to: input.to,
       interval: input.interval
     });
 
@@ -300,10 +304,7 @@ function createOptimizationSummary(
 }
 
 function buildOptimizationHeatmaps(
-  request: Pick<
-    OptimizeStrategyRequest,
-    "grid" | "heatmapX" | "heatmapY" | "heatmapSlices"
-  >,
+  request: Pick<OptimizeStrategyRequest, "grid" | "heatmaps">,
   candidates: OptimizationRunResult[]
 ): OptimizationHeatmap[] {
   const gridEntries = Object.entries(request.grid).filter(([, values]) => values.length > 0);
@@ -312,126 +313,33 @@ function buildOptimizationHeatmaps(
     return [];
   }
 
-  if (gridEntries.length === 1) {
-    const firstEntry = gridEntries[0];
-    if (!firstEntry) {
-      return [];
-    }
-
-    const [xKey, xValues] = firstEntry;
-    return [
-      {
-        title: `Heatmap ${xKey}`,
-        xKey,
-        xValues,
-        cells: xValues.map((xValue) => ({
-          xValue,
-          value:
-            candidates.find((candidate) => candidate.strategyParams[xKey] === xValue)?.robust
-              .robustScore ??
-            candidates.find((candidate) => candidate.strategyParams[xKey] === xValue)?.score ??
-            null
-        }))
-      }
-    ];
-  }
-
-  const selectedAxes = selectHeatmapAxes(gridEntries, request.heatmapX, request.heatmapY);
-  const xEntry = selectedAxes[0];
-  const yEntry = selectedAxes[1];
-
-  if (!xEntry || !yEntry) {
+  const heatmaps = request.heatmaps ?? [];
+  if (heatmaps.length === 0) {
     return [];
   }
 
-  const [xKey, xValues] = xEntry;
-  const [yKey, yValues] = yEntry;
-  const remainingEntries = gridEntries.filter(
-    ([key]) => key !== xKey && key !== yKey
-  );
-
-  if (remainingEntries.length === 0) {
-    return [createHeatmapMatrix(`Heatmap ${yKey} x ${xKey}`, xKey, xValues, yKey, yValues, candidates)];
-  }
-
-  const maxSlices = request.heatmapSlices ?? 3;
-  const sliceDefinitions = buildHeatmapSlices(remainingEntries, candidates).slice(0, maxSlices);
-
-  return sliceDefinitions.map((sliceDefinition, index) => {
-    const filteredCandidates = candidates.filter((candidate) =>
-      Object.entries(sliceDefinition).every(
-        ([key, value]) => candidate.strategyParams[key] === value
-      )
-    );
-    const sliceLabel = Object.entries(sliceDefinition)
-      .map(([key, value]) => `${key}=${value}`)
-      .join(", ");
-
-    return createHeatmapMatrix(
-      `Heatmap ${index + 1}: ${yKey} x ${xKey} | ${sliceLabel}`,
-      xKey,
-      xValues,
-      yKey,
-      yValues,
-      filteredCandidates
-    );
-  });
-}
-
-function selectHeatmapAxes(
-  gridEntries: Array<[string, StrategyParamValue[]]>,
-  heatmapX?: string,
-  heatmapY?: string
-): Array<[string, StrategyParamValue[]]> {
-  if (heatmapX && heatmapY) {
-    const xEntry = gridEntries.find(([key]) => key === heatmapX);
-    const yEntry = gridEntries.find(([key]) => key === heatmapY);
+  return heatmaps.flatMap(({ xKey, yKey }) => {
+    const xEntry = gridEntries.find(([key]) => key === xKey);
+    const yEntry = gridEntries.find(([key]) => key === yKey);
 
     if (!xEntry || !yEntry) {
-      return gridEntries.slice(0, 2);
+      return [];
     }
 
-    return [xEntry, yEntry];
-  }
+    const [, xValues] = xEntry;
+    const [, yValues] = yEntry;
 
-  return [...gridEntries]
-    .sort((left, right) => right[1].length - left[1].length)
-    .slice(0, 2);
-}
-
-function buildHeatmapSlices(
-  remainingEntries: Array<[string, StrategyParamValue[]]>,
-  candidates: OptimizationRunResult[]
-): Array<Record<string, StrategyParamValue>> {
-  const slices = new Map<
-    string,
-    {
-      values: Record<string, StrategyParamValue>;
-      score: number;
-      order: number;
-    }
-  >();
-
-  for (const candidate of candidates) {
-    const values = Object.fromEntries(
-      remainingEntries.map(([key]) => [key, candidate.strategyParams[key] ?? "n/a"])
-    );
-    const key = JSON.stringify(values);
-    const score = candidate.robust.robustScore ?? candidate.score;
-    const existing = slices.get(key);
-
-    if (!existing || score > existing.score || (score === existing.score && candidate.order < existing.order)) {
-      slices.set(key, {
-        values,
-        score,
-        order: candidate.order
-      });
-    }
-  }
-
-  return [...slices.values()]
-    .sort((left, right) => right.score - left.score || left.order - right.order)
-    .map((slice) => slice.values);
+    return [
+      createHeatmapMatrix(
+        `Heatmap ${yKey} x ${xKey}`,
+        xKey,
+        xValues,
+        yKey,
+        yValues,
+        candidates
+      )
+    ];
+  });
 }
 
 function createHeatmapMatrix(

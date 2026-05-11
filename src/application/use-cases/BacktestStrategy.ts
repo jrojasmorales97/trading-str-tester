@@ -20,6 +20,8 @@ export class BacktestStrategyUseCase {
     const candles = await this.marketDataProvider.getCandles({
       symbol: validated.symbol,
       period: validated.period,
+      from: validated.from,
+      to: validated.to,
       interval: validated.interval
     });
 
@@ -40,7 +42,9 @@ export class BacktestStrategyUseCase {
 
     const request: BacktestRequest = {
       symbol: validated.symbol,
-      period: validated.period,
+      ...(validated.period ? { period: validated.period } : {}),
+      ...(validated.from ? { from: validated.from } : {}),
+      ...(validated.to ? { to: validated.to } : {}),
       interval: validated.interval,
       strategy: validated.strategy,
       ...(validated.strategyParams

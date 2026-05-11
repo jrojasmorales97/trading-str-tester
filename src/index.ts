@@ -19,6 +19,8 @@ program
   .description("Ejecuta backtest para una estrategia")
   .option("-s, --symbol <symbol>", "Simbolo. Ej: BTC-USD")
   .option("-p, --period <period>", "Periodo. Ej: 6mo, 1y, 30d")
+  .option("--from <date>", "Fecha inicio (YYYY-MM-DD)")
+  .option("--to <date>", "Fecha fin (YYYY-MM-DD)")
   .option("-i, --interval <interval>", "Temporalidad. Ej: 1d, 1h, 30m, 15m")
   .option(
     "--strategy <strategy>",
@@ -63,6 +65,9 @@ program
   .option("--commission-rate <number>", "Comision por lado como decimal. 0.0004 = 0.04% (vwap-maker-mean-reversion)", Number)
   .option("--enable-longs <number>", "Activar longs 1/0 (vwap-maker-mean-reversion)", Number)
   .option("--enable-shorts <number>", "Activar shorts 1/0 (vwap-maker-mean-reversion)", Number)
+  .option("--diagnostics", "Imprime diagnosticos adicionales")
+  .option("--top-drawdowns <number>", "Numero de drawdowns a mostrar", Number)
+  .option("--export-trades <path>", "Exporta trades a CSV")
   .option("--graphic", "Genera informe visual HTML con velas, senales e indicadores")
   .option("--graphic-output <path>", "Ruta de salida para el informe visual HTML")
   .action(async (options) => {
@@ -84,7 +89,9 @@ program
   .command("optimize")
   .description("Ejecuta optimizacion por grid para una estrategia")
   .requiredOption("-s, --symbol <symbol>", "Simbolo. Ej: PEPE-USD")
-  .requiredOption("-p, --period <period>", "Periodo. Ej: 30d, 3mo")
+  .option("-p, --period <period>", "Periodo. Ej: 30d, 3mo")
+  .option("--from <date>", "Fecha inicio (YYYY-MM-DD)")
+  .option("--to <date>", "Fecha fin (YYYY-MM-DD)")
   .requiredOption("-i, --interval <interval>", "Temporalidad. Ej: 1m, 5m")
   .requiredOption("--strategy <strategy>", "Estrategia a optimizar")
   .option("--grid <spec>", "Parametro grid. Ej: tp-pct=0.2,0.25", collectOption, [])
@@ -96,9 +103,12 @@ program
   .option("--max-drawdown <number>", "Filtra resultados con drawdown maximo porcentual", Number)
   .option("--workers <number>", "Numero de workers para evaluacion paralela; 1 fuerza modo serial", Number)
   .option("--no-parallel", "Fuerza evaluacion serial aunque el grid sea grande")
-  .option("--heatmap-x <param>", "Parametro del eje X para heatmaps; usar junto con --heatmap-y")
-  .option("--heatmap-y <param>", "Parametro del eje Y para heatmaps; usar junto con --heatmap-x")
-  .option("--heatmap-slices <number>", "Maximo de slices extra para grids de 3+ parametros (default: 3)", Number)
+  .option(
+    "--heat-map <pair>",
+    "Par de parametros para heatmap. Repetible. Ej: rsi-low,rsi-high",
+    collectOption,
+    []
+  )
   .action(async (options) => {
     try {
       await runOptimize(options);

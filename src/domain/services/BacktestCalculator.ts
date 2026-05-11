@@ -656,12 +656,19 @@ export class BacktestCalculator {
             (losses.reduce((acc, t) => acc + t.returnPct, 0) / losses.length).toFixed(4)
           );
 
-    const bestTradePct = Number(
-      Math.max(...allTrades.map((t) => t.returnPct)).toFixed(4)
-    );
-    const worstTradePct = Number(
-      Math.min(...allTrades.map((t) => t.returnPct)).toFixed(4)
-    );
+    let bestTrade = -Infinity;
+    let worstTrade = Infinity;
+    for (const trade of allTrades) {
+      if (trade.returnPct > bestTrade) {
+        bestTrade = trade.returnPct;
+      }
+      if (trade.returnPct < worstTrade) {
+        worstTrade = trade.returnPct;
+      }
+    }
+
+    const bestTradePct = Number(bestTrade.toFixed(4));
+    const worstTradePct = Number(worstTrade.toFixed(4));
 
     return { avgWinPct, avgLossPct, bestTradePct, worstTradePct };
   }

@@ -27,6 +27,8 @@ import {
 export interface OptimizeCliOptions {
   symbol?: string;
   period?: string;
+  from?: string;
+  to?: string;
   interval?: string;
   strategy?: string;
   grid?: string[];
@@ -38,9 +40,7 @@ export interface OptimizeCliOptions {
   maxDrawdown?: number;
   workers?: number;
   noParallel?: boolean;
-  heatmapX?: string;
-  heatmapY?: string;
-  heatmapSlices?: number;
+  heatMap?: string[];
 }
 
 export interface OptimizeDependencies {
@@ -52,8 +52,14 @@ export async function runOptimize(
   options: OptimizeCliOptions,
   dependencies: OptimizeDependencies = {}
 ): Promise<void> {
-  if (!options.symbol || !options.period || !options.interval || !options.strategy) {
-    throw new Error("optimize requiere --symbol, --period, --interval y --strategy.");
+  const hasDateRange = Boolean(options.from && options.to);
+
+  if ((options.from && !options.to) || (!options.from && options.to)) {
+    throw new Error("optimize requiere --from y --to juntos.");
+  }
+
+  if (!options.symbol || (!options.period && !hasDateRange) || !options.interval || !options.strategy) {
+    throw new Error("optimize requiere --symbol, --interval y --strategy, mas --period o --from/--to.");
   }
 
   const grid = parseGridSpecs(options.grid ?? []);
@@ -63,13 +69,11 @@ export async function runOptimize(
     ...(options.workers !== undefined ? { workers: options.workers } : {}),
     ...(options.noParallel !== undefined ? { noParallel: options.noParallel } : {})
   });
-  const heatmapAxes = parseHeatmapAxes({
-    ...(options.heatmapX !== undefined ? { heatmapX: options.heatmapX } : {}),
-    ...(options.heatmapY !== undefined ? { heatmapY: options.heatmapY } : {})
-  });
-  validateHeatmapAxes(grid, heatmapAxes);
-  const heatmapSlices = parseHeatmapSlices(options.heatmapSlices);
-  void { ...heatmapAxes, heatmapSlices };
+  const heatmaps = parseHeatmapPairs(options.heatMap ?? []);
+  if (heatmaps.length === 0) {
+    throw new Error("optimize requiere al menos un --heat-map con pares x,y.");
+  }
+  validateHeatmapPairs(grid, heatmaps);
 
   const evaluator = !parallel
     ? new SerialOptimizationEvaluator()
@@ -90,7 +94,9 @@ export async function runOptimize(
   try {
     const result = await useCase.execute({
       symbol: options.symbol,
-      period: options.period,
+      ...(options.period ? { period: options.period } : {}),
+      ...(options.from ? { from: options.from } : {}),
+      ...(options.to ? { to: options.to } : {}),
       interval: options.interval,
       strategy: options.strategy,
       baseStrategyParams,
@@ -98,9 +104,7 @@ export async function runOptimize(
       sortBy,
       top: options.top ?? 10,
       maxCombinations: options.maxCombinations ?? 1000,
-      ...(heatmapAxes.heatmapX ? { heatmapX: heatmapAxes.heatmapX } : {}),
-      ...(heatmapAxes.heatmapY ? { heatmapY: heatmapAxes.heatmapY } : {}),
-      heatmapSlices,
+      heatmaps,
       ...(options.minTrades !== undefined ? { minTrades: options.minTrades } : {}),
       ...(options.maxDrawdown !== undefined ? { maxDrawdownPct: options.maxDrawdown } : {})
     });
@@ -109,12 +113,25 @@ export async function runOptimize(
   } catch (err) {
     spinner.fail("Optimization failed.");
     throw err;
+  } finally {
+    await closeEvaluator(evaluator);
   }
 }
 
 export function collectOption(value: string, previous: string[] = []): string[] {
   previous.push(value);
   return previous;
+}
+
+async function closeEvaluator(evaluator: unknown): Promise<void> {
+  if (
+    evaluator &&
+    typeof evaluator === "object" &&
+    "close" in evaluator &&
+    typeof (evaluator as { close?: () => Promise<void> }).close === "function"
+  ) {
+    await (evaluator as { close: () => Promise<void> }).close();
+  }
 }
 
 export function parseGridSpecs(specs: string[]): Record<string, StrategyParamValue[]> {
@@ -239,61 +256,55 @@ export function parseParallelMode(options: {
   };
 }
 
-export function parseHeatmapAxes(options: {
-  heatmapX?: string;
-  heatmapY?: string;
-}): {
-  heatmapX?: string;
-  heatmapY?: string;
-} {
-  if ((options.heatmapX && !options.heatmapY) || (!options.heatmapX && options.heatmapY)) {
-    throw new Error("heatmap-x y heatmap-y deben usarse juntos.");
+export function parseHeatmapPairs(specs: string[]): Array<{ xKey: string; yKey: string }> {
+  const pairs: Array<{ xKey: string; yKey: string }> = [];
+  const seen = new Set<string>();
+
+  for (const spec of specs) {
+    const parts = spec
+      .split(",")
+      .map((value) => value.trim())
+      .filter((value) => value.length > 0);
+
+    if (parts.length !== 2) {
+      throw new Error(
+        `heat-map invalido: ${spec}. Usa formato paramA,paramB (solo pares).`
+      );
+    }
+
+    const xKey = normalizeParamKey(parts[0]);
+    const yKey = normalizeParamKey(parts[1]);
+
+    if (xKey === yKey) {
+      throw new Error("heat-map no puede repetir el mismo parametro en ambos ejes.");
+    }
+
+    const key = `${xKey}::${yKey}`;
+    if (seen.has(key)) {
+      throw new Error(`heat-map duplicado: ${parts[0]},${parts[1]}`);
+    }
+
+    seen.add(key);
+    pairs.push({ xKey, yKey });
   }
 
-  if (!options.heatmapX || !options.heatmapY) {
-    return {};
-  }
-
-  return {
-    heatmapX: normalizeParamKey(options.heatmapX),
-    heatmapY: normalizeParamKey(options.heatmapY)
-  };
+  return pairs;
 }
 
-export function parseHeatmapSlices(value: number | undefined): number {
-  if (value === undefined) {
-    return 3;
-  }
-
-  if (!Number.isInteger(value) || value < 1) {
-    throw new Error("heatmap-slices debe ser un entero positivo.");
-  }
-
-  return value;
-}
-
-function validateHeatmapAxes(
+function validateHeatmapPairs(
   grid: Record<string, StrategyParamValue[]>,
-  axes: {
-    heatmapX?: string;
-    heatmapY?: string;
-  }
+  pairs: Array<{ xKey: string; yKey: string }>
 ): void {
-  if (!axes.heatmapX || !axes.heatmapY) {
-    return;
-  }
-
-  if (axes.heatmapX === axes.heatmapY) {
-    throw new Error("heatmap-x y heatmap-y no pueden apuntar al mismo parametro.");
-  }
-
   const gridKeys = new Set(Object.keys(grid));
-  if (!gridKeys.has(axes.heatmapX)) {
-    throw new Error(`heatmap-x desconocido: ${axes.heatmapX}`);
-  }
 
-  if (!gridKeys.has(axes.heatmapY)) {
-    throw new Error(`heatmap-y desconocido: ${axes.heatmapY}`);
+  for (const pair of pairs) {
+    if (!gridKeys.has(pair.xKey)) {
+      throw new Error(`heat-map desconocido: ${pair.xKey}`);
+    }
+
+    if (!gridKeys.has(pair.yKey)) {
+      throw new Error(`heat-map desconocido: ${pair.yKey}`);
+    }
   }
 }
 

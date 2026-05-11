@@ -36,6 +36,52 @@ interface BucketCounts {
   total: number;
 }
 
+interface BacktestReportOptions {
+  diagnostics?: boolean;
+  topDrawdowns?: number;
+}
+
+interface SideBreakdownRow {
+  side: "long" | "short";
+  trades: number;
+  winRatePct: number;
+  profitFactor: number;
+  netPnlPct: number;
+  avgWinPct: number;
+  avgLossPct: number;
+  maxLossPct: number;
+}
+
+interface ExitReasonRow {
+  key: string;
+  label: string;
+  trades: number;
+  winRatePct: number;
+  avgPnlPct: number;
+  totalPnlPct: number;
+}
+
+interface DrawdownWindow {
+  startTime: Date;
+  valleyTime: Date;
+  recoveredTime: Date | null;
+  depthPct: number;
+  durationDays: number;
+  recoveryDays: number | null;
+  tradeCount: number;
+  winRatePct: number;
+  netPnlPct: number;
+}
+
+interface WeeklyPerformanceRow {
+  weekKey: string;
+  weekOrder: number;
+  trades: number;
+  winRatePct: number;
+  profitFactor: number;
+  netPnlPct: number;
+}
+
 // ── Formatting helpers ────────────────────────────────────────────────────────
 
 function fmtPct(v: number, decimals = 2): string {
@@ -48,6 +94,34 @@ function fmtPctNoSign(v: number, decimals = 2): string {
 
 function fmtNum(v: number, decimals = 2): string {
   return v.toFixed(decimals);
+}
+
+function fmtSigned(v: number, decimals = 2): string {
+  return (v >= 0 ? "+" : "") + v.toFixed(decimals);
+}
+
+function fmtCount(value: number, width: number): string {
+  return String(value).padStart(width, "0");
+}
+
+function formatTableRow(
+  cells: Array<{ value: string; width: number; align?: "left" | "right" }>
+): string {
+  return cells
+    .map((cell) =>
+      cell.align === "right"
+        ? cell.value.padStart(cell.width)
+        : cell.value.padEnd(cell.width)
+    )
+    .join("  ");
+}
+
+function formatTimestamp(ts: Date): string {
+  return ts.toISOString().slice(0, 16).replace("T", " ");
+}
+
+function formatDays(days: number): string {
+  return `${fmtNum(days, 1)} days`;
 }
 
 function fmtMoney(v: number): string {
@@ -70,6 +144,34 @@ function mean(values: number[]): number {
   return values.length === 0
     ? 0
     : values.reduce((acc, v) => acc + v, 0) / values.length;
+}
+
+function maxOf(values: number[], fallback: number): number {
+  if (values.length === 0) {
+    return fallback;
+  }
+
+  let max = -Infinity;
+  for (const value of values) {
+    if (value > max) {
+      max = value;
+    }
+  }
+  return max === -Infinity ? fallback : max;
+}
+
+function minOf(values: number[], fallback: number): number {
+  if (values.length === 0) {
+    return fallback;
+  }
+
+  let min = Infinity;
+  for (const value of values) {
+    if (value < min) {
+      min = value;
+    }
+  }
+  return min === Infinity ? fallback : min;
 }
 
 function standardDeviation(values: number[]): number {
@@ -304,6 +406,240 @@ function computeRecoveryTimesDays(equityCurve: BacktestResult["equityCurve"]): n
   return durations;
 }
 
+export function computeSideBreakdown(trades: BacktestResult["trades"]): SideBreakdownRow[] {
+  const sides: Array<SideBreakdownRow["side"]> = ["long", "short"];
+
+  return sides.map((side) => {
+    const sideTrades = trades.filter((trade) => trade.side === side);
+    const wins = sideTrades.filter((trade) => trade.returnPct > 0);
+    const losses = sideTrades.filter((trade) => trade.returnPct <= 0);
+    const grossProfit = wins.reduce((acc, t) => acc + t.returnPct, 0);
+    const grossLossAbs = Math.abs(losses.reduce((acc, t) => acc + t.returnPct, 0));
+    const profitFactor =
+      grossLossAbs === 0
+        ? Number(grossProfit.toFixed(2))
+        : Number((grossProfit / grossLossAbs).toFixed(2));
+
+    const avgWinPct =
+      wins.length === 0 ? 0 : wins.reduce((acc, t) => acc + t.returnPct, 0) / wins.length;
+    const avgLossPct =
+      losses.length === 0
+        ? 0
+        : losses.reduce((acc, t) => acc + t.returnPct, 0) / losses.length;
+    const maxLossPct =
+      sideTrades.length === 0
+        ? 0
+        : Math.min(...sideTrades.map((trade) => trade.returnPct));
+
+    return {
+      side,
+      trades: sideTrades.length,
+      winRatePct:
+        sideTrades.length === 0
+          ? 0
+          : Number(((wins.length / sideTrades.length) * 100).toFixed(2)),
+      profitFactor,
+      netPnlPct: Number((grossProfit - grossLossAbs).toFixed(2)),
+      avgWinPct: Number(avgWinPct.toFixed(4)),
+      avgLossPct: Number(avgLossPct.toFixed(4)),
+      maxLossPct: Number(maxLossPct.toFixed(4))
+    };
+  });
+}
+
+export function computeExitReasonBreakdown(trades: BacktestResult["trades"]): ExitReasonRow[] {
+  const order = [
+    { key: "take-profit", label: "Take Profit" },
+    { key: "stop-loss", label: "Stop Loss" },
+    { key: "signal", label: "Signal Exit" },
+    { key: "max-hold", label: "Max Hold" },
+    { key: "end-of-backtest", label: "End Backtest" },
+    { key: "unknown", label: "Unknown" }
+  ];
+
+  const normalized = trades.map((trade) => {
+    const raw = trade.exitType ?? "unknown";
+    const allowed = new Set(order.map((entry) => entry.key));
+    return allowed.has(raw) ? raw : "unknown";
+  });
+
+  return order.map((entry) => {
+    const tradesForReason = trades.filter((trade, index) => normalized[index] === entry.key);
+    const wins = tradesForReason.filter((trade) => trade.returnPct > 0);
+    const totalPnl = tradesForReason.reduce((acc, trade) => acc + trade.returnPct, 0);
+    const avgPnl =
+      tradesForReason.length === 0 ? 0 : totalPnl / tradesForReason.length;
+
+    return {
+      key: entry.key,
+      label: entry.label,
+      trades: tradesForReason.length,
+      winRatePct:
+        tradesForReason.length === 0
+          ? 0
+          : Number(((wins.length / tradesForReason.length) * 100).toFixed(2)),
+      avgPnlPct: Number(avgPnl.toFixed(4)),
+      totalPnlPct: Number(totalPnl.toFixed(2))
+    };
+  });
+}
+
+export function computeWorstDrawdowns(
+  equityCurve: BacktestResult["equityCurve"],
+  trades: BacktestResult["trades"],
+  topN: number
+): DrawdownWindow[] {
+  if (equityCurve.length < 2) {
+    return [];
+  }
+
+  const windows: Array<{
+    startTime: Date;
+    startEquity: number;
+    valleyTime: Date;
+    valleyEquity: number;
+    recoveredTime: Date | null;
+  }> = [];
+
+  let peak = equityCurve[0]!;
+  let inDrawdown = false;
+  let valley = peak;
+
+  for (const point of equityCurve) {
+    if (point.equity >= peak.equity) {
+      if (inDrawdown) {
+        windows.push({
+          startTime: peak.timestamp,
+          startEquity: peak.equity,
+          valleyTime: valley.timestamp,
+          valleyEquity: valley.equity,
+          recoveredTime: point.timestamp
+        });
+      }
+      peak = point;
+      valley = point;
+      inDrawdown = false;
+    } else {
+      if (!inDrawdown) {
+        inDrawdown = true;
+        valley = point;
+      } else if (point.equity < valley.equity) {
+        valley = point;
+      }
+    }
+  }
+
+  if (inDrawdown) {
+    const lastPoint = equityCurve[equityCurve.length - 1]!;
+    windows.push({
+      startTime: peak.timestamp,
+      startEquity: peak.equity,
+      valleyTime: valley.timestamp,
+      valleyEquity: valley.equity,
+      recoveredTime: null
+    });
+  }
+
+  const lastTimestamp = equityCurve[equityCurve.length - 1]!.timestamp;
+  const msPerDay = 24 * 3600 * 1000;
+
+  const enriched = windows.map((window) => {
+    const depthPct =
+      window.startEquity <= 0
+        ? 0
+        : ((window.startEquity - window.valleyEquity) / window.startEquity) * 100;
+    const endTime = window.recoveredTime ?? lastTimestamp;
+    const durationDays = (endTime.getTime() - window.startTime.getTime()) / msPerDay;
+    const recoveryDays = window.recoveredTime
+      ? (window.recoveredTime.getTime() - window.valleyTime.getTime()) / msPerDay
+      : null;
+    const tradesInWindow = trades.filter(
+      (trade) => trade.exitTime >= window.startTime && trade.exitTime <= endTime
+    );
+    const wins = tradesInWindow.filter((trade) => trade.returnPct > 0);
+    const netPnlPct = tradesInWindow.reduce((acc, trade) => acc + trade.returnPct, 0);
+
+    return {
+      startTime: window.startTime,
+      valleyTime: window.valleyTime,
+      recoveredTime: window.recoveredTime,
+      depthPct: Number(depthPct.toFixed(2)),
+      durationDays: Number(durationDays.toFixed(1)),
+      recoveryDays: recoveryDays === null ? null : Number(recoveryDays.toFixed(1)),
+      tradeCount: tradesInWindow.length,
+      winRatePct:
+        tradesInWindow.length === 0
+          ? 0
+          : Number(((wins.length / tradesInWindow.length) * 100).toFixed(2)),
+      netPnlPct: Number(netPnlPct.toFixed(2))
+    };
+  });
+
+  return enriched
+    .sort((a, b) => b.depthPct - a.depthPct)
+    .slice(0, Math.max(0, topN));
+}
+
+function getIsoWeekKey(date: Date): { weekKey: string; weekOrder: number } {
+  const utcDate = new Date(Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate()
+  ));
+  const day = utcDate.getUTCDay() || 7;
+  utcDate.setUTCDate(utcDate.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(utcDate.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((utcDate.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  const year = utcDate.getUTCFullYear();
+  const weekKey = `${year}-W${String(week).padStart(2, "0")}`;
+  const weekOrder = year * 100 + week;
+
+  return { weekKey, weekOrder };
+}
+
+export function computeWeeklyPerformance(
+  trades: BacktestResult["trades"]
+): WeeklyPerformanceRow[] {
+  const byWeek = new Map<string, { order: number; trades: BacktestResult["trades"] }>();
+
+  for (const trade of trades) {
+    const { weekKey, weekOrder } = getIsoWeekKey(trade.exitTime);
+    const existing = byWeek.get(weekKey);
+    if (!existing) {
+      byWeek.set(weekKey, { order: weekOrder, trades: [trade] });
+    } else {
+      existing.trades.push(trade);
+    }
+  }
+
+  const rows: WeeklyPerformanceRow[] = [];
+  for (const [weekKey, group] of byWeek.entries()) {
+    const wins = group.trades.filter((trade) => trade.returnPct > 0);
+    const losses = group.trades.filter((trade) => trade.returnPct <= 0);
+    const grossProfit = wins.reduce((acc, trade) => acc + trade.returnPct, 0);
+    const grossLossAbs = Math.abs(losses.reduce((acc, trade) => acc + trade.returnPct, 0));
+    const profitFactor =
+      grossLossAbs === 0
+        ? Number(grossProfit.toFixed(2))
+        : Number((grossProfit / grossLossAbs).toFixed(2));
+    const netPnlPct = group.trades.reduce((acc, trade) => acc + trade.returnPct, 0);
+
+    rows.push({
+      weekKey,
+      weekOrder: group.order,
+      trades: group.trades.length,
+      winRatePct:
+        group.trades.length === 0
+          ? 0
+          : Number(((wins.length / group.trades.length) * 100).toFixed(2)),
+      profitFactor,
+      netPnlPct: Number(netPnlPct.toFixed(2))
+    });
+  }
+
+  return rows.sort((a, b) => a.weekOrder - b.weekOrder);
+}
+
 function computeSmoothness(equityCurve: BacktestResult["equityCurve"]): number {
   if (equityCurve.length < 3) {
     return 0;
@@ -452,14 +788,17 @@ function scoreBar(score0to100: number): string {
 
 // ── Main report ───────────────────────────────────────────────────────────────
 
-export function printBacktestReport(result: BacktestResult): void {
+export function printBacktestReport(
+  result: BacktestResult,
+  options: BacktestReportOptions = {}
+): void {
   const { request, metrics, candles, trades, equityCurve } = result;
 
   const firstCandle = candles[0];
   const lastCandle = candles[candles.length - 1];
   const dataRange =
     firstCandle && lastCandle
-      ? `${firstCandle.timestamp.toISOString().slice(0, 10)}  ${dim("→")}  ${lastCandle.timestamp.toISOString().slice(0, 10)}`
+      ? `${firstCandle.timestamp.toISOString().slice(0, 10)} ${dim("→")} ${lastCandle.timestamp.toISOString().slice(0, 10)}`
       : dim("n/a");
 
   const paramsStr =
@@ -536,20 +875,15 @@ export function printBacktestReport(result: BacktestResult): void {
         (24 * 3600 * 1000);
 
   const recoveryTimes = computeRecoveryTimesDays(equityCurve);
-  const maxRecoveryDays = recoveryTimes.length === 0 ? 0 : Math.max(...recoveryTimes);
+  const maxRecoveryDays = maxOf(recoveryTimes, 0);
   const avgRecoveryDays =
     recoveryTimes.length === 0
       ? 0
       : recoveryTimes.reduce((acc, v) => acc + v, 0) / recoveryTimes.length;
 
-  const maxEquity =
-    equityCurve.length === 0
-      ? metrics.initialCapital
-      : Math.max(...equityCurve.map((p) => p.equity));
-  const minEquity =
-    equityCurve.length === 0
-      ? metrics.initialCapital
-      : Math.min(...equityCurve.map((p) => p.equity));
+  const equityValues = equityCurve.map((p) => p.equity);
+  const maxEquity = maxOf(equityValues, metrics.initialCapital);
+  const minEquity = minOf(equityValues, metrics.initialCapital);
 
   const equitySmoothness = computeSmoothness(equityCurve);
 
@@ -616,7 +950,8 @@ export function printBacktestReport(result: BacktestResult): void {
   console.log(sectionHeader("1 · METADATA"));
   console.log();
   console.log(row("Symbol", chalk.bold.cyan(request.symbol)));
-  console.log(row("Period", chalk.white(request.period)));
+  const periodLabel = request.period ? chalk.white(request.period) : dim("custom");
+  console.log(row("Period", periodLabel));
   console.log(row("Interval", chalk.white(request.interval)));
   console.log(row("Strategy", accent(request.strategy)));
   console.log(row("Params", paramsStr));
@@ -712,8 +1047,8 @@ export function printBacktestReport(result: BacktestResult): void {
   console.log(row("Days > +1%", warn(fmtPctNoSign(pctDaysGt1, 2))));
   console.log(row("Days < -1%", warn(fmtPctNoSign(pctDaysLtMinus1, 2))));
   console.log(row("Neutral Days", warn(fmtPctNoSign(pctNeutralDays, 2))));
-  console.log(row("Best Day", ok(fmtPct(dailyReturns.length === 0 ? 0 : Math.max(...dailyReturns), 4))));
-  console.log(row("Worst Day", cyberError(fmtPct(dailyReturns.length === 0 ? 0 : Math.min(...dailyReturns), 4))));
+  console.log(row("Best Day", ok(fmtPct(maxOf(dailyReturns, 0), 4))));
+  console.log(row("Worst Day", cyberError(fmtPct(minOf(dailyReturns, 0), 4))));
   console.log(row("Daily Skewness", warn(fmtNum(dailyDist.skewness, 4))));
   console.log(row("Daily Kurtosis", warn(fmtNum(dailyDist.kurtosis, 4))));
 
@@ -739,6 +1074,126 @@ export function printBacktestReport(result: BacktestResult): void {
   console.log(row("Profit Score", warn(fmtNum(profitScore, 1) + " / 100")));
   console.log(row("Stability Score", warn(fmtNum(stabilityScore, 1) + " / 100")));
   console.log(row("Cost Efficiency", warn(fmtNum(costEfficiencyScore, 1) + " / 100")));
+
+  if (options.diagnostics) {
+    const topDrawdowns = options.topDrawdowns ?? 3;
+    const sideBreakdown = computeSideBreakdown(trades);
+    const exitBreakdown = computeExitReasonBreakdown(trades);
+    const worstDrawdowns = computeWorstDrawdowns(equityCurve, trades, topDrawdowns);
+    const weeklyPerformance = computeWeeklyPerformance(trades);
+
+    console.log();
+    console.log(sectionHeader("12 · DIAGNOSTICS"));
+    console.log();
+
+    console.log(sectionHeader("12.1 · LONG / SHORT BREAKDOWN"));
+    console.log();
+    console.log(
+      formatTableRow([
+        { value: "Side", width: 6 },
+        { value: "Trades", width: 7, align: "right" },
+        { value: "Win%", width: 7, align: "right" },
+        { value: "PF", width: 6, align: "right" },
+        { value: "NetPnL%", width: 9, align: "right" },
+        { value: "AvgWin%", width: 9, align: "right" },
+        { value: "AvgLoss%", width: 10, align: "right" },
+        { value: "MaxLoss%", width: 9, align: "right" }
+      ])
+    );
+    for (const rowData of sideBreakdown) {
+      console.log(
+        formatTableRow([
+          { value: rowData.side === "long" ? "Long" : "Short", width: 6 },
+          { value: fmtCount(rowData.trades, 4), width: 7, align: "right" },
+          { value: fmtSigned(rowData.winRatePct, 2), width: 7, align: "right" },
+          { value: fmtNum(rowData.profitFactor, 2), width: 6, align: "right" },
+          { value: fmtSigned(rowData.netPnlPct, 2), width: 9, align: "right" },
+          { value: fmtSigned(rowData.avgWinPct, 4), width: 9, align: "right" },
+          { value: fmtSigned(rowData.avgLossPct, 4), width: 10, align: "right" },
+          { value: fmtSigned(rowData.maxLossPct, 4), width: 9, align: "right" }
+        ])
+      );
+    }
+
+    console.log();
+    console.log(sectionHeader("12.2 · EXIT REASON BREAKDOWN"));
+    console.log();
+    console.log(
+      formatTableRow([
+        { value: "Reason", width: 14 },
+        { value: "Trades", width: 7, align: "right" },
+        { value: "Win%", width: 7, align: "right" },
+        { value: "AvgPnL%", width: 9, align: "right" },
+        { value: "TotalPnL%", width: 9, align: "right" }
+      ])
+    );
+    for (const rowData of exitBreakdown) {
+      console.log(
+        formatTableRow([
+          { value: rowData.label, width: 14 },
+          { value: fmtCount(rowData.trades, 4), width: 7, align: "right" },
+          { value: fmtSigned(rowData.winRatePct, 2), width: 7, align: "right" },
+          { value: fmtSigned(rowData.avgPnlPct, 4), width: 9, align: "right" },
+          { value: fmtSigned(rowData.totalPnlPct, 2), width: 9, align: "right" }
+        ])
+      );
+    }
+
+    console.log();
+    console.log(sectionHeader("12.3 · WORST DRAWDOWNS"));
+    console.log();
+    if (worstDrawdowns.length === 0) {
+      console.log(dim("  n/a"));
+    } else {
+      worstDrawdowns.forEach((drawdown, index) => {
+        console.log(`#${index + 1}`);
+        console.log(row("Start", formatTimestamp(drawdown.startTime)));
+        console.log(row("Valley", formatTimestamp(drawdown.valleyTime)));
+        console.log(
+          row(
+            "Recovered",
+            drawdown.recoveredTime ? formatTimestamp(drawdown.recoveredTime) : "Not recovered"
+          )
+        );
+        console.log(row("Depth", fmtPct(drawdown.depthPct, 2)));
+        console.log(row("Duration", formatDays(drawdown.durationDays)));
+        console.log(
+          row(
+            "Recovery",
+            drawdown.recoveryDays === null ? "Not recovered" : formatDays(drawdown.recoveryDays)
+          )
+        );
+        console.log(row("Trades", String(drawdown.tradeCount)));
+        console.log(row("Winrate", fmtPctNoSign(drawdown.winRatePct, 2)));
+        console.log(row("NetPnL", fmtPct(drawdown.netPnlPct, 2)));
+        console.log();
+      });
+    }
+
+    console.log();
+    console.log(sectionHeader("12.4 · WEEKLY PERFORMANCE"));
+    console.log();
+    console.log(
+      formatTableRow([
+        { value: "Week", width: 9 },
+        { value: "Trades", width: 6, align: "right" },
+        { value: "Win%", width: 7, align: "right" },
+        { value: "PF", width: 6, align: "right" },
+        { value: "NetPnL%", width: 9, align: "right" }
+      ])
+    );
+    for (const rowData of weeklyPerformance) {
+      console.log(
+        formatTableRow([
+          { value: rowData.weekKey, width: 9 },
+          { value: fmtCount(rowData.trades, 3), width: 6, align: "right" },
+          { value: fmtSigned(rowData.winRatePct, 2), width: 7, align: "right" },
+          { value: fmtNum(rowData.profitFactor, 2), width: 6, align: "right" },
+          { value: fmtSigned(rowData.netPnlPct, 2), width: 9, align: "right" }
+        ])
+      );
+    }
+  }
 
   console.log();
   console.log(divider());

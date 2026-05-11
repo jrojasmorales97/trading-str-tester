@@ -10,6 +10,8 @@ Permitir ejecucion scriptable sin prompts interactivos.
 |---|---|---|
 | `--symbol` | string | Simbolo del activo. Ej: `BTC-USD` |
 | `--period` | string | Periodo de datos. Ej: `6mo`, `1y`, `30d` |
+| `--from` | string | Fecha inicio exacta (YYYY-MM-DD). Requiere `--to`. Prioridad sobre `--period`. |
+| `--to` | string | Fecha fin exacta (YYYY-MM-DD). Requiere `--from`. Prioridad sobre `--period`. |
 | `--interval` | string | Temporalidad. Valores: `1d`, `1h`, `30m`, `15m`, `5m`, `1m` |
 | `--strategy` | string | Estrategia de entrada. Valores: `sma-crossover`, `rsi-ema`, `break-reentry-h4-range`, `liquidity-sweep`, `fractal-ema-trend`, `vwap-maker-mean-reversion` |
 | `--short-window` | number | Ventana corta SMA |
@@ -17,6 +19,9 @@ Permitir ejecucion scriptable sin prompts interactivos.
 | `--min-breakout-atr` | number | Minimo de ruptura en multiplos de ATR para `break-reentry-h4-range` (default: `0.2`) |
 | `--stop-buffer-atr` | number | Buffer del stop en multiplos de ATR para `break-reentry-h4-range` (default: `0.15`) |
 | `--atr-period` | number | Periodo ATR para filtros/stop en `break-reentry-h4-range` (default: `14`) |
+| `--diagnostics` | boolean | Agrega diagnosticos al final del reporte de backtest |
+| `--top-drawdowns` | number | Numero de drawdowns a mostrar en diagnosticos (default: `3`) |
+| `--export-trades` | string | Exporta trades a CSV con una fila por trade |
 | `--graphic` | boolean | Genera informe visual HTML con velas, senales e indicadores por estrategia |
 | `--graphic-output` | string | Ruta opcional para guardar el HTML generado |
 
@@ -90,3 +95,14 @@ npx tsx src/index.ts optimize --symbol PEPE-USD --period 30d --interval 1m --str
 ```
 
 Ver detalles en `docs/grid-optimization.md`.
+
+## Ejemplo con fechas exactas + diagnosticos + export
+
+```bash
+npx tsx src/index.ts backtest --symbol PEPE-USD --from 2025-11-12 --to 2026-05-11 --interval 1m --strategy vwap-maker-mean-reversion --diagnostics --top-drawdowns 5 --export-trades reports/pepe-trades.csv
+```
+
+## Heatmaps en optimize
+
+- `--heat-map <paramA,paramB>` es obligatorio y se puede repetir para definir varios heatmaps.
+- Ejemplo: `--heat-map rsi-low,rsi-high --heat-map band-length,band-mult`.

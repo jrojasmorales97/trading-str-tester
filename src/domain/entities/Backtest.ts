@@ -15,7 +15,9 @@ export type TradeExitType =
 
 export interface BacktestRequest {
   symbol: string;
-  period: string;
+  period?: string;
+  from?: string;
+  to?: string;
   interval: string;
   strategy: string;
   strategyParams?: Record<string, StrategyParamValue>;

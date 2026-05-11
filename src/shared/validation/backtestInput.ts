@@ -2,10 +2,14 @@ import { z } from "zod";
 
 const StrategyParamValueSchema = z.union([z.number(), z.string(), z.boolean()]);
 
+const DateInputSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
 export const BacktestRequestSchema = z
   .object({
     symbol: z.string().min(3).transform((s) => s.toUpperCase()),
-    period: z.string().toLowerCase().regex(/^[0-9]+(d|mo|y)$/),
+    period: z.string().toLowerCase().regex(/^[0-9]+(d|mo|y)$/).optional(),
+    from: DateInputSchema.optional(),
+    to: DateInputSchema.optional(),
     interval: z.enum(["1d", "1h", "30m", "15m", "5m", "1m"]),
     strategy: z.enum([
       "sma-crossover",
@@ -18,6 +22,40 @@ export const BacktestRequestSchema = z
     strategyParams: z.record(z.string(), StrategyParamValueSchema).optional()
   })
   .superRefine((input, ctx) => {
+    if ((input.from && !input.to) || (!input.from && input.to)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["from"],
+        message: "from y to deben enviarse juntos."
+      });
+    }
+
+    if (!input.period && !(input.from && input.to)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["period"],
+        message: "period es requerido si no se usan from/to."
+      });
+    }
+
+    if (input.from && input.to) {
+      const fromDate = new Date(`${input.from}T00:00:00Z`);
+      const toDate = new Date(`${input.to}T00:00:00Z`);
+
+      if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["from"],
+          message: "from/to deben tener formato YYYY-MM-DD valido."
+        });
+      } else if (fromDate.getTime() > toDate.getTime()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["from"],
+          message: "from no puede ser posterior a to."
+        });
+      }
+    }
     if (input.strategy === "break-reentry-h4-range") {
       const minBreakoutAtr = input.strategyParams?.minBreakoutAtr;
       const stopBufferAtr = input.strategyParams?.stopBufferAtr;

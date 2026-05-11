@@ -1,5 +1,7 @@
 import inquirer from "inquirer";
-import type { BacktestRequest } from "../../../domain/entities/Backtest.js";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { BacktestRequest, BacktestResult } from "../../../domain/entities/Backtest.js";
 import type { StrategyParamValue } from "../../../domain/entities/Backtest.js";
 import { BacktestStrategyUseCase } from "../../../application/use-cases/BacktestStrategy.js";
 import type { IMarketDataProvider } from "../../../application/ports/IMarketDataProvider.js";
@@ -16,6 +18,8 @@ import { Spinner, dim, cyber, accent, ok, warn } from "../ui/theme.js";
 export interface BacktestCliOptions {
   symbol?: string;
   period?: string;
+  from?: string;
+  to?: string;
   interval?: string;
   strategy?: string;
   // sma-crossover params
@@ -61,6 +65,9 @@ export interface BacktestCliOptions {
   commissionRate?: number;
   enableLongs?: number;
   enableShorts?: number;
+  diagnostics?: boolean;
+  topDrawdowns?: number;
+  exportTrades?: string;
   graphic?: boolean;
   graphicOutput?: string;
 }
@@ -78,7 +85,12 @@ export async function runBacktest(
   options: BacktestCliOptions,
   dependencies: BacktestDependencies = {}
 ): Promise<void> {
-  const wasInteractive = !options.symbol || !options.period || !options.interval || !options.strategy;
+  const hasDateRange = Boolean(options.from && options.to);
+  const wasInteractive =
+    !options.symbol ||
+    (!options.period && !hasDateRange) ||
+    !options.interval ||
+    !options.strategy;
   const input = await resolveInput(options);
 
   if (wasInteractive) {
@@ -110,7 +122,16 @@ export async function runBacktest(
   try {
     const result = await useCase.execute(input);
     spinner.stop("Backtest complete.");
-    printBacktestReport(result);
+    printBacktestReport(result, {
+      diagnostics: options.diagnostics ?? false,
+      topDrawdowns: options.topDrawdowns
+    });
+
+    if (options.exportTrades) {
+      await exportTradesCsv(result, options.exportTrades);
+      console.log(`\n  ${ok("Trades exported")}`);
+      console.log(`  ${dim("File:")} ${accent(path.resolve(options.exportTrades))}\n`);
+    }
 
     if (options.graphic) {
       const graphic = await generateGraphicReport(result, options.graphicOutput);
@@ -141,10 +162,15 @@ function printEquivalentCommand(input: BacktestRequest): void {
   const cmdParts = [
     "npx tsx src/index.ts backtest",
     `--symbol ${input.symbol}`,
-    `--period ${input.period}`,
     `--interval ${input.interval}`,
     `--strategy ${input.strategy}`
   ];
+
+  if (input.from && input.to) {
+    cmdParts.splice(2, 0, `--from ${input.from}`, `--to ${input.to}`);
+  } else if (input.period) {
+    cmdParts.splice(2, 0, `--period ${input.period}`);
+  }
 
   if (input.strategy === "sma-crossover") {
     cmdParts.push(`--short-window ${params["shortWindow"] ?? 10}`);
@@ -245,10 +271,14 @@ async function selectOrNumber(opts: {
 }
 
 async function resolveInput(options: BacktestCliOptions): Promise<BacktestRequest> {
-  if (options.symbol && options.period && options.interval && options.strategy) {
+  const hasDateRange = Boolean(options.from && options.to);
+
+  if (options.symbol && (options.period || hasDateRange) && options.interval && options.strategy) {
     return buildRequest({
       symbol: options.symbol,
       period: options.period,
+      from: options.from,
+      to: options.to,
       interval: options.interval,
       strategy: options.strategy,
       shortWindow: options.shortWindow ?? 10,
@@ -506,7 +536,9 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
 
 function buildRequest(input: {
   symbol: string;
-  period: string;
+  period?: string;
+  from?: string;
+  to?: string;
   interval: string;
   strategy: string;
   shortWindow: number;
@@ -606,9 +638,88 @@ function buildRequest(input: {
 
   return {
     symbol: input.symbol,
-    period: input.period,
+    ...(input.period ? { period: input.period } : {}),
+    ...(input.from ? { from: input.from } : {}),
+    ...(input.to ? { to: input.to } : {}),
     interval: input.interval,
     strategy: input.strategy,
     ...(Object.keys(strategyParams).length > 0 ? { strategyParams } : {})
   };
+}
+
+function formatPct(value: number, decimals = 4): string {
+  return value.toFixed(decimals);
+}
+
+function toCsvValue(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) {
+    return "";
+  }
+
+  const text = String(value);
+  if (text.includes(",") || text.includes("\"") || text.includes("\n")) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+
+  return text;
+}
+
+async function exportTradesCsv(result: BacktestResult, outputPath: string): Promise<void> {
+  const resolvedPath = path.resolve(outputPath);
+  await mkdir(path.dirname(resolvedPath), { recursive: true });
+
+  const indexByTimestamp = new Map<number, number>();
+  result.candles.forEach((candle, index) => {
+    indexByTimestamp.set(candle.timestamp.getTime(), index);
+  });
+
+  const header = [
+    "tradeId",
+    "side",
+    "entryTime",
+    "exitTime",
+    "entryPrice",
+    "exitPrice",
+    "netPnlPct",
+    "grossPnlPct",
+    "feesPaid",
+    "exitReason",
+    "barsHeld"
+  ].join(",");
+
+  const rows = result.trades.map((trade, index) => {
+    const commissionRate =
+      trade.commissionRate ?? result.metrics.commissionRatePct / 100;
+    const grossReturn =
+      trade.side === "short"
+        ? trade.entryPrice / trade.exitPrice - 1
+        : trade.exitPrice / trade.entryPrice - 1;
+    const grossPnlPct = grossReturn * 100;
+    const feesPaidPct = commissionRate * 2 * 100;
+    const entryIndex = indexByTimestamp.get(trade.entryTime.getTime());
+    const exitIndex = indexByTimestamp.get(trade.exitTime.getTime());
+    const barsHeld =
+      entryIndex !== undefined && exitIndex !== undefined && exitIndex >= entryIndex
+        ? exitIndex - entryIndex
+        : null;
+
+    const values = [
+      index + 1,
+      trade.side,
+      trade.entryTime.toISOString(),
+      trade.exitTime.toISOString(),
+      trade.entryPrice,
+      trade.exitPrice,
+      formatPct(trade.returnPct),
+      formatPct(grossPnlPct),
+      formatPct(feesPaidPct),
+      trade.exitType ?? "unknown",
+      barsHeld ?? ""
+    ];
+
+    return values.map(toCsvValue).join(",");
+  });
+
+  const payload = [header, ...rows].join("\n");
+  await writeFile(resolvedPath, payload, "utf-8");
 }

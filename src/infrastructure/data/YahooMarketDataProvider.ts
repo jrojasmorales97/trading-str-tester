@@ -93,6 +93,27 @@ function parsePeriod(period: string): number {
   return value * 365 * 24 * 60 * 60 * 1000;
 }
 
+function parseDateInput(value: string, edge: "start" | "end"): Date {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) {
+    throw new Error(`Fecha invalida: ${value}. Usa formato YYYY-MM-DD.`);
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const date =
+    edge === "start"
+      ? new Date(Date.UTC(year, month, day, 0, 0, 0, 0))
+      : new Date(Date.UTC(year, month, day, 23, 59, 59, 999));
+
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Fecha invalida: ${value}. Usa formato YYYY-MM-DD.`);
+  }
+
+  return date;
+}
+
 function sanitizeSymbol(symbol: string): string {
   return symbol.toUpperCase().replace(/[^A-Z0-9-]/g, "_");
 }
@@ -282,9 +303,19 @@ export class YahooMarketDataProvider implements IMarketDataProvider {
       throw new Error(`Intervalo invalido para Yahoo: ${query.interval}`);
     }
 
-    const periodMs = parsePeriod(query.period);
-    const period2 = this.now();
-    const period1 = new Date(period2.getTime() - periodMs);
+    let period1: Date;
+    let period2: Date;
+
+    if (query.from && query.to) {
+      period1 = parseDateInput(query.from, "start");
+      period2 = parseDateInput(query.to, "end");
+    } else if (query.period) {
+      const periodMs = parsePeriod(query.period);
+      period2 = this.now();
+      period1 = new Date(period2.getTime() - periodMs);
+    } else {
+      throw new Error("Debes especificar period o from/to para obtener datos.");
+    }
     const chunks = buildChunkRanges(
       period1,
       period2,

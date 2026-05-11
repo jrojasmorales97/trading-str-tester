@@ -2,7 +2,9 @@ import type { Candle } from "../../domain/entities/Candle.js";
 
 export interface MarketDataQuery {
   symbol: string;
-  period: string;
+  period?: string;
+  from?: string;
+  to?: string;
   interval: string;
 }
 
