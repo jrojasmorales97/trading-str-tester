@@ -38,6 +38,7 @@ interface BucketCounts {
 
 interface BacktestReportOptions {
   diagnostics?: boolean;
+  diagnosticsExtended?: boolean;
   topDrawdowns?: number;
 }
 
@@ -451,6 +452,7 @@ export function computeExitReasonBreakdown(trades: BacktestResult["trades"]): Ex
   const order = [
     { key: "take-profit", label: "Take Profit" },
     { key: "stop-loss", label: "Stop Loss" },
+    { key: "no-follow-through", label: "No Follow Through" },
     { key: "signal", label: "Signal Exit" },
     { key: "max-hold", label: "Max Hold" },
     { key: "end-of-backtest", label: "End Backtest" },
@@ -822,6 +824,8 @@ export function printBacktestReport(
   const signalExitCount = trades.filter((trade) => trade.exitType === "signal").length;
   const stopLossExitCount = trades.filter((trade) => trade.exitType === "stop-loss").length;
   const takeProfitExitCount = trades.filter((trade) => trade.exitType === "take-profit").length;
+  const noFollowThroughExitCount = trades.filter((trade) => trade.exitType === "no-follow-through").length;
+  const maxHoldExitCount = trades.filter((trade) => trade.exitType === "max-hold").length;
   const endOfBacktestExitCount = trades.filter(
     (trade) => trade.exitType === "end-of-backtest"
   ).length;
@@ -1016,6 +1020,8 @@ export function printBacktestReport(
   console.log(row("Signal Exits", chalk.white(String(signalExitCount))));
   console.log(row("Stop Loss Exits", chalk.white(String(stopLossExitCount))));
   console.log(row("Take Profit Exits", chalk.white(String(takeProfitExitCount))));
+  console.log(row("No Follow-Through Exits", chalk.white(String(noFollowThroughExitCount))));
+  console.log(row("Max Hold Exits", chalk.white(String(maxHoldExitCount))));
   console.log(row("End-of-Backtest Exits", chalk.white(String(endOfBacktestExitCount))));
   console.log(row("Median Return", warn(fmtPct(tradeDist.median, 4))));
   console.log(row("Std. Dev. Returns", warn(fmtPctNoSign(tradeDist.stdDev, 4))));
@@ -1218,6 +1224,22 @@ export function printBacktestReport(
       console.log(
         row("executedTradesWithFilter", String(trendStats.executedTradesWithFilter))
       );
+    }
+
+    if (options.diagnosticsExtended) {
+      const makerStats = result.visual?.diagnostics?.makerStats;
+      console.log();
+      console.log(sectionHeader("13 · MAKER DIAGNOSTICS"));
+      console.log();
+      if (!makerStats) {
+        console.log(row("Maker Stats", dim("n/a")));
+      } else {
+        console.log(row("Maker Signals", chalk.white(String(makerStats.rawSignals))));
+        console.log(row("Pending Orders Placed", chalk.white(String(makerStats.pendingOrdersPlaced))));
+        console.log(row("Pending Orders Filled", chalk.white(String(makerStats.pendingOrdersFilled))));
+        console.log(row("Pending Orders Expired", chalk.white(String(makerStats.pendingOrdersExpired))));
+        console.log(row("Fill Rate", warn(`${makerStats.fillRate.toFixed(2)}%`)));
+      }
     }
   }
 

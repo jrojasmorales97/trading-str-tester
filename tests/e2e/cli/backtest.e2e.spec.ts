@@ -196,7 +196,7 @@ describe("CLI backtest", () => {
     const csv = await readFile(outputPath, "utf-8");
     const [headerLine] = csv.split("\n");
     expect(headerLine).toBe(
-      "tradeId,side,entryTime,exitTime,entryPrice,exitPrice,netPnlPct,grossPnlPct,feesPaid,exitReason,barsHeld"
+      "tradeId,side,entryTime,exitTime,entryPrice,exitPrice,netPnlPct,grossPnlPct,feesPaid,entryFeeRate,exitFeeRate,exitReason,barsHeld,setupType,htfDistPct,htfAdx,mtfRsi,mtfBodyPct,ltfAtrPct,upperWickPct,nearRecentHighPct,antiPump,shortLimit,orderWaitBars,touchedLimit,filled,mfePct,maePct,signalTimestamp,orderCreatedTimestamp,entryTimestamp"
     );
   });
 });

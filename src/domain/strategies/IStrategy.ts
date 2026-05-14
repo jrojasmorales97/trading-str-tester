@@ -1,7 +1,10 @@
 import type { Candle } from "../entities/Candle.js";
+import type { TradeExitType } from "../entities/Backtest.js";
 
 export type SignalAction = "buy" | "sell";
 export type PositionSide = "long" | "short";
+export type FeeMode = "maker" | "taker";
+export type StrategyMetaValue = number | string | boolean;
 
 export interface StrategyTakeProfitTarget {
   quantityPct: number;
@@ -25,6 +28,15 @@ export interface StrategySignal {
   stopLossPrice?: number;
   takeProfitPrice?: number;
   commissionRate?: number;
+  makerFeeRate?: number;
+  takerFeeRate?: number;
+  entryFeeMode?: FeeMode;
+  exitFeeMode?: FeeMode;
+  slippagePct?: number;
+  slippageTicks?: number;
+  tickSize?: number;
+  closeReason?: TradeExitType;
+  meta?: Record<string, StrategyMetaValue>;
   managedExit?: StrategyManagedExit;
 }
 
@@ -53,6 +65,13 @@ export interface StrategyDiagnostics {
       trendFilterEmaLength: number;
       trendFilterMode: string;
     };
+  };
+  makerStats?: {
+    rawSignals: number;
+    pendingOrdersPlaced: number;
+    pendingOrdersFilled: number;
+    pendingOrdersExpired: number;
+    fillRate: number;
   };
 }
 

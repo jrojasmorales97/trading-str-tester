@@ -8,7 +8,9 @@ import type {
 import type { Candle } from "../entities/Candle.js";
 import type {
   PositionSide,
+  FeeMode,
   StrategyManagedExit,
+  StrategyMetaValue,
   StrategySignal,
   StrategyTakeProfitTarget
 } from "../strategies/IStrategy.js";
@@ -48,7 +50,17 @@ interface Position {
   realizedNetReturnPct: number;
   realizedPnlAmount: number;
   commissionRate: number;
+  entryFeeRate: number;
+  exitFeeRate: number;
+  stopLossSlippagePct: number;
+  stopLossSlippageTicks: number;
+  marketExitSlippagePct: number;
+  marketExitSlippageTicks: number;
+  slippageTickSize: number;
   fills: TradeFill[];
+  signalMeta?: Record<string, StrategyMetaValue>;
+  highestHighSinceEntry: number;
+  lowestLowSinceEntry: number;
   stopLossPrice?: number;
   takeProfitPrice?: number;
   managedExit?: ManagedExitState;
@@ -88,6 +100,7 @@ export class BacktestCalculator {
       let closedInCurrentCandle = false;
 
       if (position !== null && i > position.entryIndex) {
+        this.updateExcursionState(position, candle);
         const exitDecisions = this.evaluateExitDecisions(position, candle, signal);
 
         for (const exitDecision of exitDecisions) {
@@ -109,6 +122,7 @@ export class BacktestCalculator {
       }
 
       if (!closedInCurrentCandle && position === null && this.shouldOpenLong(signal)) {
+        const feeConfig = this.resolveFeeConfig(signal);
         position = {
           side: "long",
           entryPrice: signal?.entryPrice ?? candle.close,
@@ -120,7 +134,17 @@ export class BacktestCalculator {
           realizedNetReturnPct: 0,
           realizedPnlAmount: 0,
           commissionRate: signal?.commissionRate ?? this.commissionRate,
+          entryFeeRate: feeConfig.entryFeeRate,
+          exitFeeRate: feeConfig.exitFeeRate,
+          stopLossSlippagePct: this.resolveStopLossSlippagePct(signal),
+          stopLossSlippageTicks: this.resolveStopLossSlippageTicks(signal),
+          marketExitSlippagePct: this.resolveMarketExitSlippagePct(signal),
+          marketExitSlippageTicks: this.resolveMarketExitSlippageTicks(signal),
+          slippageTickSize: this.resolveSlippageTickSize(signal),
           fills: [],
+          ...(signal?.meta ? { signalMeta: { ...signal.meta } } : {}),
+          highestHighSinceEntry: Math.max(signal?.entryPrice ?? candle.close, candle.high),
+          lowestLowSinceEntry: Math.min(signal?.entryPrice ?? candle.close, candle.low),
           ...(signal?.stopLossPrice !== undefined && { stopLossPrice: signal.stopLossPrice }),
           ...(signal?.takeProfitPrice !== undefined && { takeProfitPrice: signal.takeProfitPrice }),
           ...(signal?.managedExit !== undefined && {
@@ -130,6 +154,7 @@ export class BacktestCalculator {
       }
 
       if (!closedInCurrentCandle && position === null && this.shouldOpenShort(signal)) {
+        const feeConfig = this.resolveFeeConfig(signal);
         position = {
           side: "short",
           entryPrice: signal?.entryPrice ?? candle.close,
@@ -141,7 +166,17 @@ export class BacktestCalculator {
           realizedNetReturnPct: 0,
           realizedPnlAmount: 0,
           commissionRate: signal?.commissionRate ?? this.commissionRate,
+          entryFeeRate: feeConfig.entryFeeRate,
+          exitFeeRate: feeConfig.exitFeeRate,
+          stopLossSlippagePct: this.resolveStopLossSlippagePct(signal),
+          stopLossSlippageTicks: this.resolveStopLossSlippageTicks(signal),
+          marketExitSlippagePct: this.resolveMarketExitSlippagePct(signal),
+          marketExitSlippageTicks: this.resolveMarketExitSlippageTicks(signal),
+          slippageTickSize: this.resolveSlippageTickSize(signal),
           fills: [],
+          ...(signal?.meta ? { signalMeta: { ...signal.meta } } : {}),
+          highestHighSinceEntry: Math.max(signal?.entryPrice ?? candle.close, candle.high),
+          lowestLowSinceEntry: Math.min(signal?.entryPrice ?? candle.close, candle.low),
           ...(signal?.stopLossPrice !== undefined && { stopLossPrice: signal.stopLossPrice }),
           ...(signal?.takeProfitPrice !== undefined && { takeProfitPrice: signal.takeProfitPrice }),
           ...(signal?.managedExit !== undefined && {
@@ -212,9 +247,10 @@ export class BacktestCalculator {
       (position.side === "short" && signal?.action === "buy")
     ) {
       const signalExitPrice = signal?.entryPrice ?? candle.close;
+      const customReason = signal?.closeReason;
       return [{
         exitPrice: signalExitPrice,
-        exitType: "signal",
+        exitType: customReason ?? "signal",
         quantityFraction: position.remainingQuantityFraction
       }];
     }
@@ -285,9 +321,10 @@ export class BacktestCalculator {
       (position.side === "short" && signal?.action === "buy")
     ) {
       const signalExitPrice = signal?.entryPrice ?? candle.close;
+      const customReason = signal?.closeReason;
       return [{
         exitPrice: signalExitPrice,
-        exitType: "signal",
+        exitType: customReason ?? "signal",
         quantityFraction: position.remainingQuantityFraction
       }];
     }
@@ -309,11 +346,13 @@ export class BacktestCalculator {
       return;
     }
 
+    const finalExitPrice = this.applyExitSlippage(position, exitDecision.exitPrice, exitDecision.exitType);
     const grossReturn =
       position.side === "long"
-        ? exitDecision.exitPrice / position.entryPrice - 1
-        : position.entryPrice / exitDecision.exitPrice - 1;
-    const netReturn = grossReturn - position.commissionRate * 2;
+        ? finalExitPrice / position.entryPrice - 1
+        : position.entryPrice / finalExitPrice - 1;
+    const totalFees = position.entryFeeRate + position.exitFeeRate;
+    const netReturn = grossReturn - totalFees;
 
     position.realizedGrossReturnPct += grossReturn * quantityFraction * 100;
     position.realizedNetReturnPct += netReturn * quantityFraction * 100;
@@ -324,7 +363,7 @@ export class BacktestCalculator {
     );
     position.fills.push({
       exitTime: candle.timestamp,
-      exitPrice: this.roundPrice(exitDecision.exitPrice),
+      exitPrice: this.roundPrice(finalExitPrice),
       quantityPct: Number((quantityFraction * 100).toFixed(4)),
       returnPct: Number((netReturn * 100).toFixed(4)),
       exitType: exitDecision.exitType,
@@ -360,9 +399,117 @@ export class BacktestCalculator {
       exitPrice: this.roundPrice(effectiveExitPrice),
       returnPct: Number(position.realizedNetReturnPct.toFixed(4)),
       commissionRate: position.commissionRate,
+      entryFeeRate: position.entryFeeRate,
+      exitFeeRate: position.exitFeeRate,
+      mfePct: Number(this.computeMfePct(position).toFixed(4)),
+      maePct: Number(this.computeMaePct(position).toFixed(4)),
+      highestHighSinceEntry: this.roundPrice(position.highestHighSinceEntry),
+      lowestLowSinceEntry: this.roundPrice(position.lowestLowSinceEntry),
+      ...(position.signalMeta ? { signalMeta: { ...position.signalMeta } } : {}),
       ...(lastFill?.exitType ? { exitType: lastFill.exitType } : {}),
       ...(position.fills.length > 0 ? { fills: [...position.fills] } : {})
     };
+  }
+
+  private updateExcursionState(position: Position, candle: Candle): void {
+    position.highestHighSinceEntry = Math.max(position.highestHighSinceEntry, candle.high);
+    position.lowestLowSinceEntry = Math.min(position.lowestLowSinceEntry, candle.low);
+  }
+
+  private computeMfePct(position: Position): number {
+    if (position.entryPrice <= 0) return 0;
+    if (position.side === "long") {
+      return ((position.highestHighSinceEntry - position.entryPrice) / position.entryPrice) * 100;
+    }
+
+    return ((position.entryPrice - position.lowestLowSinceEntry) / position.entryPrice) * 100;
+  }
+
+  private computeMaePct(position: Position): number {
+    if (position.entryPrice <= 0) return 0;
+    if (position.side === "long") {
+      return ((position.entryPrice - position.lowestLowSinceEntry) / position.entryPrice) * 100;
+    }
+
+    return ((position.highestHighSinceEntry - position.entryPrice) / position.entryPrice) * 100;
+  }
+
+  private resolveFeeConfig(signal: StrategySignal | undefined): {
+    entryFeeRate: number;
+    exitFeeRate: number;
+  } {
+    const fallback = signal?.commissionRate ?? this.commissionRate;
+    const makerFeeRate = signal?.makerFeeRate ?? fallback;
+    const takerFeeRate = signal?.takerFeeRate ?? fallback;
+    const entryMode: FeeMode | undefined = signal?.entryFeeMode;
+    const exitMode: FeeMode | undefined = signal?.exitFeeMode;
+
+    if (!entryMode && !exitMode && signal?.makerFeeRate === undefined && signal?.takerFeeRate === undefined) {
+      return {
+        entryFeeRate: fallback,
+        exitFeeRate: fallback
+      };
+    }
+
+    return {
+      entryFeeRate: entryMode === "maker" ? makerFeeRate : takerFeeRate,
+      exitFeeRate: exitMode === "maker" ? makerFeeRate : takerFeeRate
+    };
+  }
+
+  private resolveStopLossSlippagePct(signal: StrategySignal | undefined): number {
+    return Math.max(0, signal?.slippagePct ?? 0);
+  }
+
+  private resolveStopLossSlippageTicks(signal: StrategySignal | undefined): number {
+    return Math.max(0, signal?.slippageTicks ?? 0);
+  }
+
+  private resolveMarketExitSlippagePct(signal: StrategySignal | undefined): number {
+    return this.resolveStopLossSlippagePct(signal);
+  }
+
+  private resolveMarketExitSlippageTicks(signal: StrategySignal | undefined): number {
+    return this.resolveStopLossSlippageTicks(signal);
+  }
+
+  private resolveSlippageTickSize(signal: StrategySignal | undefined): number {
+    return Math.max(0, signal?.tickSize ?? 0);
+  }
+
+  private applyExitSlippage(position: Position, rawPrice: number, exitType: TradeExitType): number {
+    const slippagePct = exitType === "stop-loss"
+      ? position.stopLossSlippagePct
+      : this.requiresMarketSlippage(exitType)
+        ? position.marketExitSlippagePct
+        : 0;
+    const slippageTicks = exitType === "stop-loss"
+      ? position.stopLossSlippageTicks
+      : this.requiresMarketSlippage(exitType)
+        ? position.marketExitSlippageTicks
+        : 0;
+
+    const slippageFromPct = rawPrice * (slippagePct / 100);
+    const slippageFromTicks = slippageTicks * position.slippageTickSize;
+    const slippageValue = slippageFromPct + slippageFromTicks;
+
+    if (slippageValue <= 0) {
+      return rawPrice;
+    }
+
+    const adjusted = position.side === "long"
+      ? rawPrice - slippageValue
+      : rawPrice + slippageValue;
+
+    return this.roundPrice(Math.max(0.00000001, adjusted));
+  }
+
+  private requiresMarketSlippage(exitType: TradeExitType): boolean {
+    return (
+      exitType === "no-follow-through" ||
+      exitType === "max-hold" ||
+      exitType === "end-of-backtest"
+    );
   }
 
   private createManagedExitState(managedExit: StrategyManagedExit): ManagedExitState {
@@ -582,15 +729,17 @@ export class BacktestCalculator {
       this.computeConsecutiveStreaks(trades);
 
     const totalCommissionRate = trades.reduce(
-      (acc, trade) => acc + (trade.commissionRate ?? this.commissionRate),
+      (acc, trade) => acc + ((trade.entryFeeRate ?? trade.commissionRate ?? this.commissionRate) + (trade.exitFeeRate ?? trade.commissionRate ?? this.commissionRate)) / 2,
+      0
+    );
+    const totalRoundTripFees = trades.reduce(
+      (acc, trade) => acc + (trade.entryFeeRate ?? trade.commissionRate ?? this.commissionRate) + (trade.exitFeeRate ?? trade.commissionRate ?? this.commissionRate),
       0
     );
     const averageCommissionRate =
       trades.length === 0 ? this.commissionRate : totalCommissionRate / trades.length;
     const commissionRatePct = Number((averageCommissionRate * 100).toFixed(4));
-    const totalCommissionPct = Number(
-      (totalCommissionRate * 2 * 100).toFixed(4)
-    );
+    const totalCommissionPct = Number((totalRoundTripFees * 100).toFixed(4));
 
     return {
       initialCapital: this.initialCapital,

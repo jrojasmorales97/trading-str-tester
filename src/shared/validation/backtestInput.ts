@@ -17,7 +17,8 @@ export const BacktestRequestSchema = z
       "break-reentry-h4-range",
       "liquidity-sweep",
       "fractal-ema-trend",
-      "vwap-maker-mean-reversion"
+      "vwap-maker-mean-reversion",
+      "mtf-maker-pullback-scalper"
     ]),
     strategyParams: z.record(z.string(), StrategyParamValueSchema).optional()
   })

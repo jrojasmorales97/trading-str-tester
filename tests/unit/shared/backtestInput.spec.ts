@@ -69,6 +69,16 @@ describe("BacktestRequestSchema", () => {
     expect(result.strategy).toBe("vwap-maker-mean-reversion");
   });
 
+  it("acepta mtf-maker-pullback-scalper como estrategia valida", () => {
+    const result = BacktestRequestSchema.parse({
+      ...validBase,
+      strategy: "mtf-maker-pullback-scalper",
+      strategyParams: { htfTf: "15m", mtfTf: "5m", tpPct: 0.3 }
+    });
+
+    expect(result.strategy).toBe("mtf-maker-pullback-scalper");
+  });
+
   it("acepta from/to sin period", () => {
     const result = BacktestRequestSchema.parse({
       ...validBase,

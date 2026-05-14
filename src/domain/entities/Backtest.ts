@@ -12,7 +12,11 @@ export type TradeExitType =
   | "signal"
   | "stop-loss"
   | "take-profit"
+  | "no-follow-through"
+  | "max-hold"
   | "end-of-backtest";
+
+export type TradeMetaValue = number | string | boolean;
 
 export interface BacktestRequest {
   symbol: string;
@@ -41,8 +45,16 @@ export interface Trade {
   exitPrice: number;
   returnPct: number;
   commissionRate?: number;
+  entryFeeRate?: number;
+  exitFeeRate?: number;
   exitType?: TradeExitType;
   fills?: TradeFill[];
+  barsHeld?: number;
+  mfePct?: number;
+  maePct?: number;
+  highestHighSinceEntry?: number;
+  lowestLowSinceEntry?: number;
+  signalMeta?: Record<string, TradeMetaValue>;
 }
 
 export interface EquityPoint {

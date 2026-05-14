@@ -4,6 +4,7 @@ import type { IStrategy } from "../../domain/strategies/IStrategy.js";
 import { BreakReentryH4RangeStrategy } from "./BreakReentryH4RangeStrategy.js";
 import { FractalEmaTrendStrategy } from "./FractalEmaTrendStrategy.js";
 import { LiquiditySweepStrategy } from "./LiquiditySweepStrategy.js";
+import { MtfMakerPullbackScalperStrategy } from "./MtfMakerPullbackScalperStrategy.js";
 import { RsiEmaStrategy } from "./RsiEmaStrategy.js";
 import { SmaCrossoverStrategy } from "./SmaCrossoverStrategy.js";
 import { VwapMakerMeanReversionStrategy } from "./VwapMakerMeanReversionStrategy.js";
@@ -90,6 +91,55 @@ export class StrategyFactory implements IStrategyFactory {
       });
     }
 
+    if (name === "mtf-maker-pullback-scalper") {
+      return new MtfMakerPullbackScalperStrategy({
+        enableShorts: booleanParam(params, "enableShorts", true),
+        htfTf: stringParam(params, "htfTf", "15m"),
+        mtfTf: stringParam(params, "mtfTf", "5m"),
+        htfEmaLen: numberParam(params, "htfEmaLen", 50),
+        htfAdxLen: numberParam(params, "htfAdxLen", 14),
+        htfAdxSmooth: numberParam(params, "htfAdxSmooth", 14),
+        htfAdxMin: numberParam(params, "htfAdxMin", 16),
+        minHtfDistPct: numberParam(params, "minHtfDistPct", 0),
+        maxHtfDistPct: numberParam(params, "maxHtfDistPct", 4.5),
+        mtfEmaLen: numberParam(params, "mtfEmaLen", 20),
+        mtfRsiLen: numberParam(params, "mtfRsiLen", 3),
+        mtfRsiShortMin: numberParam(params, "mtfRsiShortMin", 48),
+        useMtfVwap: booleanParam(params, "useMtfVwap", false),
+        requireMtfTouchValue: booleanParam(params, "requireMtfTouchValue", false),
+        ltfLookback: numberParam(params, "ltfLookback", 5),
+        sweepLookback: numberParam(params, "sweepLookback", 5),
+        minUpperWickPct: numberParam(params, "minUpperWickPct", 15),
+        requireBearishClose: booleanParam(params, "requireBearishClose", false),
+        entryOffsetPct: numberParam(params, "entryOffsetPct", 0.01),
+        minLimitDistancePct: numberParam(params, "minLimitDistancePct", 0.01),
+        orderExpiryBars: numberParam(params, "orderExpiryBars", 4),
+        tpPct: numberParam(params, "tpPct", 0.3),
+        slPct: numberParam(params, "slPct", 0.45),
+        maxHoldBars: numberParam(params, "maxHoldBars", 5),
+        enableNoFollowThroughExit: booleanParam(params, "enableNoFollowThroughExit", true),
+        noFtBars: numberParam(params, "noFtBars", 3),
+        minMoveInFavorPct: numberParam(params, "minMoveInFavorPct", 0.05),
+        atrLen: numberParam(params, "atrLen", 14),
+        minAtrPct: numberParam(params, "minAtrPct", 0.04),
+        maxAtrPct: numberParam(params, "maxAtrPct", 0.75),
+        antiPumpBodyPct: numberParam(params, "antiPumpBodyPct", 65),
+        antiPumpVolMult: numberParam(params, "antiPumpVolMult", 2.5),
+        antiPumpVolLen: numberParam(params, "antiPumpVolLen", 20),
+        nearRecentHighMaxPct: numberParam(params, "nearRecentHighMaxPct", 0.18),
+        conservativeLimitFill: booleanParam(params, "conservativeLimitFill", false),
+        limitFillBufferPct: numberParam(params, "limitFillBufferPct", 0),
+        commissionRate: numberParam(params, "commissionRate", 0.00035),
+        makerFeeRate: numberParam(params, "makerFeeRate", 0.0002),
+        takerFeeRate: numberParam(params, "takerFeeRate", 0.0005),
+        entryFeeMode: stringParam(params, "entryFeeMode", "maker") as "maker" | "taker",
+        exitFeeMode: stringParam(params, "exitFeeMode", "taker") as "maker" | "taker",
+        slippagePct: numberParam(params, "slippagePct", 0),
+        slippageTicks: numberParam(params, "slippageTicks", 0),
+        tickSize: numberParam(params, "tickSize", 0)
+      });
+    }
+
     throw new Error(`Estrategia no soportada: ${name}`);
   }
 
@@ -100,7 +150,8 @@ export class StrategyFactory implements IStrategyFactory {
       "break-reentry-h4-range",
       "liquidity-sweep",
       "fractal-ema-trend",
-      "vwap-maker-mean-reversion"
+      "vwap-maker-mean-reversion",
+      "mtf-maker-pullback-scalper"
     ];
   }
 }

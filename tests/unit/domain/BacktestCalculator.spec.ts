@@ -305,6 +305,53 @@ describe("BacktestCalculator", () => {
     });
   });
 
+  describe("custom close reasons and slippage", () => {
+    it("respeta closeReason no-follow-through en salida por senal", () => {
+      const calculator = new BacktestCalculator(1000, 0);
+      const candles = customCandles([
+        { close: 100 },
+        { close: 99.5 },
+        { close: 99.8 }
+      ]);
+      const signals: StrategySignal[] = [
+        { index: 1, action: "sell", entrySide: "short", entryPrice: 99.5 },
+        { index: 2, action: "buy", entrySide: "short", entryPrice: 99.8, closeReason: "no-follow-through" }
+      ];
+
+      const result = calculator.run(candles, signals);
+
+      expect(result.trades).toHaveLength(1);
+      expect(result.trades[0]?.exitType).toBe("no-follow-through");
+    });
+
+    it("aplica slippage combinado pct + ticks a stop-loss", () => {
+      const calculator = new BacktestCalculator(1000, 0);
+      const candles = customCandles([
+        { close: 100 },
+        { close: 100 },
+        { close: 102, high: 103, low: 99 }
+      ]);
+      const signals: StrategySignal[] = [
+        {
+          index: 1,
+          action: "sell",
+          entrySide: "short",
+          entryPrice: 100,
+          stopLossPrice: 101,
+          slippagePct: 0.1,
+          slippageTicks: 2,
+          tickSize: 0.05
+        }
+      ];
+
+      const result = calculator.run(candles, signals);
+      const exitPrice = result.trades[0]?.exitPrice ?? 0;
+
+      // 101 + 0.1% + 2 ticks * 0.05 = 101 + 0.101 + 0.1 = 101.201
+      expect(exitPrice).toBeCloseTo(101.201, 3);
+    });
+  });
+
   // ── Trade stats ───────────────────────────────────────────────────────────
 
   describe("trade stats", () => {
