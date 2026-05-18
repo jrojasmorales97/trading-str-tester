@@ -114,6 +114,11 @@ program
   .option("--export-trades <path>", "Exporta trades a CSV")
   .option("--graphic", "Genera informe visual HTML con velas, senales e indicadores")
   .option("--graphic-output <path>", "Ruta de salida para el informe visual HTML")
+  .option("--hmm-regime-file <path>", "CSV de regimenes HMM precalculados")
+  .option("--hmm-timeframe <timeframe>", "Timeframe del archivo de regimenes HMM")
+  .option("--hmm-exploration", "Activa analisis HMM sin bloquear operaciones")
+  .option("--hmm-allowed-regimes <ids>", "Regimenes permitidos separados por coma. Ej: 0,2")
+  .option("--hmm-minimum-regime-confidence <number>", "Confianza minima HMM para habilitar entradas", Number)
   .action(async (options) => {
     try {
       await runBacktest(options);

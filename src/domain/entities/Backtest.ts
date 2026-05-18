@@ -5,6 +5,7 @@ import type {
   StrategyIndicatorSeries,
   StrategySignal
 } from "../strategies/IStrategy.js";
+import type { RegimeSnapshot } from "./Regime.js";
 
 export type StrategyParamValue = number | string | boolean;
 
@@ -26,6 +27,11 @@ export interface BacktestRequest {
   interval: string;
   strategy: string;
   strategyParams?: Record<string, StrategyParamValue>;
+  hmmRegimeFile?: string;
+  hmmTimeframe?: string;
+  hmmExploration?: boolean;
+  hmmAllowedRegimes?: number[];
+  hmmMinimumRegimeConfidence?: number;
 }
 
 export interface TradeFill {
@@ -55,6 +61,27 @@ export interface Trade {
   highestHighSinceEntry?: number;
   lowestLowSinceEntry?: number;
   signalMeta?: Record<string, TradeMetaValue>;
+  entryHmmRegime?: RegimeSnapshot;
+  exitHmmRegime?: RegimeSnapshot;
+}
+
+export interface HmmBacktestDiagnostics {
+  enabled: boolean;
+  exploration: boolean;
+  strategyTimeframe: string;
+  hmmTimeframe?: string;
+  regimeRowsLoaded: number;
+  firstRegimeTimestamp?: Date;
+  lastRegimeTimestamp?: Date;
+  candlesWithRegime: number;
+  candlesWithoutRegime: number;
+  candleCoveragePct: number;
+  tradesWithoutRegime: number;
+  blockedByDisallowedRegime: number;
+  blockedByLowConfidence: number;
+  blockedByMissingRegime: number;
+  allowedSignals: number;
+  openedTradesAfterHmmFilter: number;
 }
 
 export interface EquityPoint {
@@ -115,4 +142,5 @@ export interface BacktestResult {
   equityCurve: EquityPoint[];
   metrics: BacktestMetrics;
   visual?: BacktestVisualData;
+  hmmDiagnostics?: HmmBacktestDiagnostics;
 }

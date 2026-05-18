@@ -15,7 +15,9 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "deploy:paper-trader:vps": "powershell -ExecutionPolicy Bypass -File scripts/deploy-paper-trader-vps.ps1",
+    "deploy:paper-trader:vps:skip-tests": "powershell -ExecutionPolicy Bypass -File scripts/deploy-paper-trader-vps.ps1 -SkipTests"
   },
   "keywords": [],
   "author": "",

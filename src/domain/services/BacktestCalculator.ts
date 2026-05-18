@@ -3,9 +3,11 @@ import type {
   EquityPoint,
   Trade,
   TradeFill,
-  TradeExitType
+  TradeExitType,
+  HmmBacktestDiagnostics
 } from "../entities/Backtest.js";
 import type { Candle } from "../entities/Candle.js";
+import type { RegimeLookupResult, RegimeSnapshot } from "../entities/Regime.js";
 import type {
   PositionSide,
   FeeMode,
@@ -64,6 +66,20 @@ interface Position {
   stopLossPrice?: number;
   takeProfitPrice?: number;
   managedExit?: ManagedExitState;
+  entryHmmRegime?: RegimeSnapshot;
+  exitHmmRegime?: RegimeSnapshot;
+}
+
+interface HmmExecutionOptions {
+  exploration: boolean;
+  allowedRegimes?: Set<number>;
+  minimumConfidence?: number;
+  regimeByCandleIndex: Map<number, RegimeLookupResult>;
+  strategyTimeframe: string;
+  hmmTimeframe?: string;
+  regimeRowsLoaded: number;
+  firstRegimeTimestamp?: Date;
+  lastRegimeTimestamp?: Date;
 }
 
 export class BacktestCalculator {
@@ -74,11 +90,13 @@ export class BacktestCalculator {
 
   run(
     candles: Candle[],
-    signals: StrategySignal[]
+    signals: StrategySignal[],
+    hmmOptions?: HmmExecutionOptions
   ): {
     trades: Trade[];
     equityCurve: EquityPoint[];
     metrics: BacktestMetrics;
+    hmmDiagnostics?: HmmBacktestDiagnostics;
   } {
     let equity = this.initialCapital;
     let position: Position | null = null;
@@ -89,6 +107,9 @@ export class BacktestCalculator {
     for (const signal of signals) {
       signalMap.set(signal.index, signal);
     }
+    const hmmDiagnostics = hmmOptions
+      ? this.createHmmDiagnostics(hmmOptions, candles.length)
+      : undefined;
 
     for (let i = 0; i < candles.length; i += 1) {
       const candle = candles[i];
@@ -97,6 +118,14 @@ export class BacktestCalculator {
       }
 
       const signal = signalMap.get(i);
+      const hmmLookup = hmmOptions?.regimeByCandleIndex.get(i);
+      if (hmmLookup?.missing) {
+        if (hmmDiagnostics) {
+          hmmDiagnostics.candlesWithoutRegime += 1;
+        }
+      } else if (hmmDiagnostics) {
+        hmmDiagnostics.candlesWithRegime += 1;
+      }
       let closedInCurrentCandle = false;
 
       if (position !== null && i > position.entryIndex) {
@@ -105,6 +134,10 @@ export class BacktestCalculator {
 
         for (const exitDecision of exitDecisions) {
           this.applyExitDecision(position, candle, exitDecision);
+          const exitRegime = hmmOptions?.regimeByCandleIndex.get(i)?.regime;
+          if (exitRegime) {
+            position.exitHmmRegime = { ...exitRegime };
+          }
 
           if (position.remainingQuantityFraction <= Number.EPSILON) {
             const trade = this.buildCompletedTrade(position);
@@ -122,6 +155,10 @@ export class BacktestCalculator {
       }
 
       if (!closedInCurrentCandle && position === null && this.shouldOpenLong(signal)) {
+        const hmmDecision = this.evaluateHmmPermission(signal, hmmLookup, hmmOptions, hmmDiagnostics);
+        if (!hmmDecision.allowed) {
+          continue;
+        }
         const feeConfig = this.resolveFeeConfig(signal);
         position = {
           side: "long",
@@ -149,11 +186,16 @@ export class BacktestCalculator {
           ...(signal?.takeProfitPrice !== undefined && { takeProfitPrice: signal.takeProfitPrice }),
           ...(signal?.managedExit !== undefined && {
             managedExit: this.createManagedExitState(signal.managedExit)
-          })
+          }),
+          ...(hmmLookup?.regime ? { entryHmmRegime: { ...hmmLookup.regime } } : {})
         };
       }
 
       if (!closedInCurrentCandle && position === null && this.shouldOpenShort(signal)) {
+        const hmmDecision = this.evaluateHmmPermission(signal, hmmLookup, hmmOptions, hmmDiagnostics);
+        if (!hmmDecision.allowed) {
+          continue;
+        }
         const feeConfig = this.resolveFeeConfig(signal);
         position = {
           side: "short",
@@ -181,7 +223,8 @@ export class BacktestCalculator {
           ...(signal?.takeProfitPrice !== undefined && { takeProfitPrice: signal.takeProfitPrice }),
           ...(signal?.managedExit !== undefined && {
             managedExit: this.createManagedExitState(signal.managedExit)
-          })
+          }),
+          ...(hmmLookup?.regime ? { entryHmmRegime: { ...hmmLookup.regime } } : {})
         };
       }
 
@@ -202,6 +245,10 @@ export class BacktestCalculator {
         exitType: "end-of-backtest",
         quantityFraction: position.remainingQuantityFraction
       });
+      const lastHmm = hmmOptions?.regimeByCandleIndex.get(candles.length - 1)?.regime;
+      if (lastHmm) {
+        position.exitHmmRegime = { ...lastHmm };
+      }
       const trade = this.buildCompletedTrade(position);
       trades.push(trade);
       equity += position.realizedPnlAmount;
@@ -212,12 +259,84 @@ export class BacktestCalculator {
     }
 
     const metrics = this.calculateMetrics(trades, equity, equityCurve, candles);
+    if (hmmDiagnostics) {
+      hmmDiagnostics.candleCoveragePct = candles.length === 0
+        ? 0
+        : Number(((hmmDiagnostics.candlesWithRegime / candles.length) * 100).toFixed(2));
+      hmmDiagnostics.openedTradesAfterHmmFilter = trades.length;
+      hmmDiagnostics.tradesWithoutRegime = trades.filter((trade) => !trade.entryHmmRegime).length;
+    }
 
     return {
       trades,
       equityCurve,
-      metrics
+      metrics,
+      ...(hmmDiagnostics ? { hmmDiagnostics } : {})
     };
+  }
+
+  private createHmmDiagnostics(
+    options: HmmExecutionOptions,
+    candleCount: number
+  ): HmmBacktestDiagnostics {
+    return {
+      enabled: true,
+      exploration: options.exploration,
+      strategyTimeframe: options.strategyTimeframe,
+      hmmTimeframe: options.hmmTimeframe,
+      regimeRowsLoaded: options.regimeRowsLoaded,
+      firstRegimeTimestamp: options.firstRegimeTimestamp,
+      lastRegimeTimestamp: options.lastRegimeTimestamp,
+      candlesWithRegime: 0,
+      candlesWithoutRegime: 0,
+      candleCoveragePct: candleCount === 0 ? 0 : 0,
+      tradesWithoutRegime: 0,
+      blockedByDisallowedRegime: 0,
+      blockedByLowConfidence: 0,
+      blockedByMissingRegime: 0,
+      allowedSignals: 0,
+      openedTradesAfterHmmFilter: 0
+    };
+  }
+
+  private evaluateHmmPermission(
+    signal: StrategySignal | undefined,
+    lookup: RegimeLookupResult | undefined,
+    options: HmmExecutionOptions | undefined,
+    diagnostics: HmmBacktestDiagnostics | undefined
+  ): { allowed: boolean } {
+    if (!signal || !options || !diagnostics) {
+      return { allowed: true };
+    }
+
+    const filteringActive =
+      options.allowedRegimes !== undefined || options.minimumConfidence !== undefined;
+    if (!filteringActive) {
+      diagnostics.allowedSignals += 1;
+      return { allowed: true };
+    }
+
+    if (!lookup || lookup.missing || !lookup.regime) {
+      diagnostics.blockedByMissingRegime += 1;
+      return { allowed: false };
+    }
+
+    const current = lookup.regime;
+    if (options.allowedRegimes && !options.allowedRegimes.has(current.regime)) {
+      diagnostics.blockedByDisallowedRegime += 1;
+      return { allowed: false };
+    }
+
+    if (
+      options.minimumConfidence !== undefined &&
+      current.confidence < options.minimumConfidence
+    ) {
+      diagnostics.blockedByLowConfidence += 1;
+      return { allowed: false };
+    }
+
+    diagnostics.allowedSignals += 1;
+    return { allowed: true };
   }
 
   private evaluateExitDecisions(
@@ -381,6 +500,8 @@ export class BacktestCalculator {
         position.managedExit.takeProfitTargets.splice(targetIndex, 1);
       }
     }
+
+    position.exitHmmRegime = position.exitHmmRegime ?? position.entryHmmRegime;
   }
 
   private buildCompletedTrade(position: Position): Trade {
@@ -406,6 +527,8 @@ export class BacktestCalculator {
       highestHighSinceEntry: this.roundPrice(position.highestHighSinceEntry),
       lowestLowSinceEntry: this.roundPrice(position.lowestLowSinceEntry),
       ...(position.signalMeta ? { signalMeta: { ...position.signalMeta } } : {}),
+      ...(position.entryHmmRegime ? { entryHmmRegime: { ...position.entryHmmRegime } } : {}),
+      ...(position.exitHmmRegime ? { exitHmmRegime: { ...position.exitHmmRegime } } : {}),
       ...(lastFill?.exitType ? { exitType: lastFill.exitType } : {}),
       ...(position.fills.length > 0 ? { fills: [...position.fills] } : {})
     };

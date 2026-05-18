@@ -30,6 +30,11 @@ Permitir ejecucion scriptable sin prompts interactivos.
 | `--export-trades` | string | Exporta trades a CSV con una fila por trade |
 | `--graphic` | boolean | Genera informe visual HTML con velas, senales e indicadores por estrategia |
 | `--graphic-output` | string | Ruta opcional para guardar el HTML generado |
+| `--hmm-regime-file` | string | Ruta a CSV de regimenes HMM precalculados |
+| `--hmm-timeframe` | string | Timeframe del CSV HMM (ej: `15m`) |
+| `--hmm-exploration` | boolean | Activa diagnostico por regimen sin bloquear trades |
+| `--hmm-allowed-regimes` | string | IDs permitidos separados por coma. Ej: `0,2` |
+| `--hmm-minimum-regime-confidence` | number | Confianza minima de regimen para permitir entrada |
 
 ## Soporte de historico extendido
 
@@ -106,6 +111,18 @@ Ver detalles en `docs/grid-optimization.md`.
 
 ```bash
 npx tsx src/index.ts backtest --symbol PEPE-USD --from 2025-11-12 --to 2026-05-11 --interval 1m --strategy vwap-maker-mean-reversion --diagnostics --top-drawdowns 5 --export-trades reports/pepe-trades.csv
+```
+
+## Ejemplo HMM exploracion (sin filtrar trades)
+
+```bash
+npx tsx src/index.ts backtest --symbol BTC-USD --period 6mo --interval 1m --strategy sma-crossover --hmm-regime-file reports/hmm-regimes.csv --hmm-timeframe 15m --hmm-exploration
+```
+
+## Ejemplo HMM con filtro
+
+```bash
+npx tsx src/index.ts backtest --symbol BTC-USD --period 6mo --interval 1m --strategy sma-crossover --hmm-regime-file reports/hmm-regimes.csv --hmm-timeframe 15m --hmm-allowed-regimes 0,2 --hmm-minimum-regime-confidence 0.65
 ```
 
 ## Heatmaps en optimize

@@ -186,6 +186,33 @@ export class Database {
     prevSwingHigh?: number | null;
     metaJson?: string | null;
   }): boolean {
+    const payload = {
+      signalId: row.signalId,
+      symbol: row.symbol,
+      strategy: row.strategy,
+      timeframe: row.timeframe,
+      signalTime: row.signalTime,
+      candleTime: row.candleTime,
+      side: row.side,
+      setupType: row.setupType,
+      limitPrice: row.limitPrice,
+      tpPrice: row.tpPrice ?? null,
+      slPrice: row.slPrice ?? null,
+      expiryTime: row.expiryTime ?? null,
+      expiryBar: row.expiryBar ?? null,
+      htfEma: row.htfEma ?? null,
+      htfAdx: row.htfAdx ?? null,
+      htfDistPct: row.htfDistPct ?? null,
+      mtfRsi: row.mtfRsi ?? null,
+      mtfEma: row.mtfEma ?? null,
+      ltfAtrPct: row.ltfAtrPct ?? null,
+      upperWickPct: row.upperWickPct ?? null,
+      nearRecentHighPct: row.nearRecentHighPct ?? null,
+      recentHigh: row.recentHigh ?? null,
+      prevSwingHigh: row.prevSwingHigh ?? null,
+      metaJson: row.metaJson ?? null,
+    };
+
     const result = this.db
       .prepare(
         `INSERT OR IGNORE INTO strategy_signals
@@ -201,7 +228,7 @@ export class Database {
           @ltfAtrPct, @upperWickPct, @nearRecentHighPct, @recentHigh, @prevSwingHigh,
           @metaJson)`
       )
-      .run(row);
+      .run(payload);
     return result.changes > 0;
   }
 

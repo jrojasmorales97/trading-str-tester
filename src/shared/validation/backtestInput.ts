@@ -20,7 +20,12 @@ export const BacktestRequestSchema = z
       "vwap-maker-mean-reversion",
       "mtf-maker-pullback-scalper"
     ]),
-    strategyParams: z.record(z.string(), StrategyParamValueSchema).optional()
+    strategyParams: z.record(z.string(), StrategyParamValueSchema).optional(),
+    hmmRegimeFile: z.string().min(1).optional(),
+    hmmTimeframe: z.string().min(1).optional(),
+    hmmExploration: z.boolean().optional(),
+    hmmAllowedRegimes: z.array(z.number().int().nonnegative()).optional(),
+    hmmMinimumRegimeConfidence: z.number().min(0).max(1).optional()
   })
   .superRefine((input, ctx) => {
     if ((input.from && !input.to) || (!input.from && input.to)) {

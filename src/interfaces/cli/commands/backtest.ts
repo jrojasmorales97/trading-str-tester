@@ -103,6 +103,11 @@ export interface BacktestCliOptions {
   exportTrades?: string;
   graphic?: boolean;
   graphicOutput?: string;
+  hmmRegimeFile?: string;
+  hmmTimeframe?: string;
+  hmmExploration?: boolean;
+  hmmAllowedRegimes?: string;
+  hmmMinimumRegimeConfidence?: number;
 }
 
 export interface BacktestDependencies {
@@ -347,6 +352,11 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
       exitFeeMode: options.exitFeeMode ?? "taker",
       slippagePct: options.slippagePct ?? 0,
       slippageTicks: options.slippageTicks ?? 0,
+      hmmRegimeFile: options.hmmRegimeFile,
+      hmmTimeframe: options.hmmTimeframe,
+      hmmExploration: options.hmmExploration,
+      hmmAllowedRegimes: options.hmmAllowedRegimes,
+      hmmMinimumRegimeConfidence: options.hmmMinimumRegimeConfidence
     });
   }
 
@@ -470,6 +480,11 @@ async function resolveInput(options: BacktestCliOptions): Promise<BacktestReques
     exitFeeMode: options.exitFeeMode ?? "taker",
     slippagePct: options.slippagePct ?? 0,
     slippageTicks: options.slippageTicks ?? 0,
+    hmmRegimeFile: options.hmmRegimeFile,
+    hmmTimeframe: options.hmmTimeframe,
+    hmmExploration: options.hmmExploration,
+    hmmAllowedRegimes: options.hmmAllowedRegimes,
+    hmmMinimumRegimeConfidence: options.hmmMinimumRegimeConfidence
   });
 }
 
@@ -597,7 +612,21 @@ function buildRequest(input: BuildRequestInput): BacktestRequest {
     ...(input.to ? { to: input.to } : {}),
     interval: input.interval,
     strategy: input.strategy,
-    ...(Object.keys(strategyParams).length > 0 ? { strategyParams } : {})
+    ...(Object.keys(strategyParams).length > 0 ? { strategyParams } : {}),
+    ...(input.hmmRegimeFile ? { hmmRegimeFile: String(input.hmmRegimeFile) } : {}),
+    ...(input.hmmTimeframe ? { hmmTimeframe: String(input.hmmTimeframe) } : {}),
+    ...(input.hmmExploration !== undefined ? { hmmExploration: Boolean(input.hmmExploration) } : {}),
+    ...(input.hmmAllowedRegimes
+      ? {
+          hmmAllowedRegimes: String(input.hmmAllowedRegimes)
+            .split(",")
+            .map((value) => Number(value.trim()))
+            .filter((value) => Number.isFinite(value))
+        }
+      : {}),
+    ...(input.hmmMinimumRegimeConfidence !== undefined
+      ? { hmmMinimumRegimeConfidence: Number(input.hmmMinimumRegimeConfidence) }
+      : {})
   };
 }
 
@@ -658,7 +687,15 @@ async function exportTradesCsv(result: BacktestResult, outputPath: string): Prom
     "maePct",
     "signalTimestamp",
     "orderCreatedTimestamp",
-    "entryTimestamp"
+    "entryTimestamp",
+    "entry_hmm_regime",
+    "entry_hmm_confidence",
+    "entry_hmm_timeframe",
+    "entry_hmm_probabilities",
+    "exit_hmm_regime",
+    "exit_hmm_confidence",
+    "exit_hmm_timeframe",
+    "exit_hmm_probabilities"
   ].join(",");
 
   const rows = result.trades.map((trade, index) => {
@@ -710,6 +747,18 @@ async function exportTradesCsv(result: BacktestResult, outputPath: string): Prom
       meta["signalTimestamp"] as string | undefined,
       meta["orderCreatedTimestamp"] as string | undefined,
       meta["entryTimestamp"] as string | undefined,
+      trade.entryHmmRegime?.regime,
+      trade.entryHmmRegime?.confidence,
+      trade.entryHmmRegime?.timeframe,
+      trade.entryHmmRegime?.probabilities
+        ? JSON.stringify(trade.entryHmmRegime.probabilities)
+        : undefined,
+      trade.exitHmmRegime?.regime,
+      trade.exitHmmRegime?.confidence,
+      trade.exitHmmRegime?.timeframe,
+      trade.exitHmmRegime?.probabilities
+        ? JSON.stringify(trade.exitHmmRegime.probabilities)
+        : undefined
     ];
 
     return values.map(toCsvValue).join(",");

@@ -83,6 +83,23 @@ interface WeeklyPerformanceRow {
   netPnlPct: number;
 }
 
+interface HmmRegimeRow {
+  regime: string;
+  trades: number;
+  tradePct: number;
+  winRatePct: number;
+  profitFactor: number;
+  grossProfit: number;
+  grossLoss: number;
+  netPnl: number;
+  avgPnl: number;
+  avgWin: number;
+  avgLoss: number;
+  avgMae: number;
+  avgMfe: number;
+  avgEntryConfidence: number;
+}
+
 // ── Formatting helpers ────────────────────────────────────────────────────────
 
 function fmtPct(v: number, decimals = 2): string {
@@ -642,6 +659,57 @@ export function computeWeeklyPerformance(
   return rows.sort((a, b) => a.weekOrder - b.weekOrder);
 }
 
+export function computeHmmRegimeAnalysis(trades: BacktestResult["trades"]): HmmRegimeRow[] {
+  const grouped = new Map<string, BacktestResult["trades"]>();
+  for (const trade of trades) {
+    const key = trade.entryHmmRegime ? String(trade.entryHmmRegime.regime) : "missing";
+    const existing = grouped.get(key);
+    if (!existing) {
+      grouped.set(key, [trade]);
+    } else {
+      existing.push(trade);
+    }
+  }
+
+  const totalTrades = trades.length;
+  const rows: HmmRegimeRow[] = [];
+  for (const [regime, groupTrades] of grouped.entries()) {
+    const wins = groupTrades.filter((trade) => trade.returnPct > 0);
+    const losses = groupTrades.filter((trade) => trade.returnPct <= 0);
+    const grossProfit = wins.reduce((acc, trade) => acc + trade.returnPct, 0);
+    const grossLossAbs = Math.abs(losses.reduce((acc, trade) => acc + trade.returnPct, 0));
+    const netPnl = groupTrades.reduce((acc, trade) => acc + trade.returnPct, 0);
+    const confidences = groupTrades
+      .map((trade) => trade.entryHmmRegime?.confidence)
+      .filter((value): value is number => typeof value === "number");
+    const maes = groupTrades
+      .map((trade) => trade.maePct)
+      .filter((value): value is number => typeof value === "number");
+    const mfes = groupTrades
+      .map((trade) => trade.mfePct)
+      .filter((value): value is number => typeof value === "number");
+
+    rows.push({
+      regime,
+      trades: groupTrades.length,
+      tradePct: totalTrades === 0 ? 0 : Number(((groupTrades.length / totalTrades) * 100).toFixed(2)),
+      winRatePct: groupTrades.length === 0 ? 0 : Number(((wins.length / groupTrades.length) * 100).toFixed(2)),
+      profitFactor: grossLossAbs === 0 ? Number(grossProfit.toFixed(2)) : Number((grossProfit / grossLossAbs).toFixed(2)),
+      grossProfit: Number(grossProfit.toFixed(4)),
+      grossLoss: Number((-grossLossAbs).toFixed(4)),
+      netPnl: Number(netPnl.toFixed(4)),
+      avgPnl: groupTrades.length === 0 ? 0 : Number((netPnl / groupTrades.length).toFixed(4)),
+      avgWin: wins.length === 0 ? 0 : Number((grossProfit / wins.length).toFixed(4)),
+      avgLoss: losses.length === 0 ? 0 : Number((losses.reduce((acc, trade) => acc + trade.returnPct, 0) / losses.length).toFixed(4)),
+      avgMae: maes.length === 0 ? 0 : Number((maes.reduce((acc, value) => acc + value, 0) / maes.length).toFixed(4)),
+      avgMfe: mfes.length === 0 ? 0 : Number((mfes.reduce((acc, value) => acc + value, 0) / mfes.length).toFixed(4)),
+      avgEntryConfidence: confidences.length === 0 ? 0 : Number((confidences.reduce((acc, value) => acc + value, 0) / confidences.length).toFixed(4))
+    });
+  }
+
+  return rows.sort((a, b) => b.profitFactor - a.profitFactor);
+}
+
 function computeSmoothness(equityCurve: BacktestResult["equityCurve"]): number {
   if (equityCurve.length < 3) {
     return 0;
@@ -974,6 +1042,22 @@ export function printBacktestReport(
   console.log(row("Run Date", chalk.white(runDate)));
   console.log(row("Data Range", dataRange));
   console.log(row("Candles", chalk.white(String(candles.length))));
+  if (result.hmmDiagnostics?.enabled) {
+    const hmm = result.hmmDiagnostics;
+    console.log(row("HMM Timeframe", chalk.white(hmm.hmmTimeframe ?? "n/a")));
+    console.log(row("HMM Rows", chalk.white(String(hmm.regimeRowsLoaded))));
+    console.log(
+      row(
+        "HMM Range",
+        hmm.firstRegimeTimestamp && hmm.lastRegimeTimestamp
+          ? `${hmm.firstRegimeTimestamp.toISOString()} ${dim("→")} ${hmm.lastRegimeTimestamp.toISOString()}`
+          : dim("n/a")
+      )
+    );
+    console.log(row("HMM Coverage", warn(fmtPctNoSign(hmm.candleCoveragePct, 2))));
+    console.log(row("Candles Without HMM", chalk.white(String(hmm.candlesWithoutRegime))));
+    console.log(row("Trades Without HMM", chalk.white(String(hmm.tradesWithoutRegime))));
+  }
 
   // 2
   console.log();
@@ -1226,6 +1310,17 @@ export function printBacktestReport(
       );
     }
 
+    if (result.hmmDiagnostics?.enabled) {
+      console.log();
+      console.log(sectionHeader("12.6 · HMM FILTER DIAGNOSTICS"));
+      console.log();
+      console.log(row("Signals Allowed by HMM", String(result.hmmDiagnostics.allowedSignals)));
+      console.log(row("Blocked: Regime Not Allowed", String(result.hmmDiagnostics.blockedByDisallowedRegime)));
+      console.log(row("Blocked: Low Confidence", String(result.hmmDiagnostics.blockedByLowConfidence)));
+      console.log(row("Blocked: Missing Regime", String(result.hmmDiagnostics.blockedByMissingRegime)));
+      console.log(row("Opened Trades After HMM", String(result.hmmDiagnostics.openedTradesAfterHmmFilter)));
+    }
+
     if (options.diagnosticsExtended) {
       const makerStats = result.visual?.diagnostics?.makerStats;
       console.log();
@@ -1240,6 +1335,39 @@ export function printBacktestReport(
         console.log(row("Pending Orders Expired", chalk.white(String(makerStats.pendingOrdersExpired))));
         console.log(row("Fill Rate", warn(`${makerStats.fillRate.toFixed(2)}%`)));
       }
+    }
+  }
+
+  if (request.hmmExploration && result.hmmDiagnostics?.enabled) {
+    const rows = computeHmmRegimeAnalysis(trades);
+    console.log();
+    console.log(sectionHeader("HMM REGIME ANALYSIS"));
+    console.log();
+    console.log(
+      formatTableRow([
+        { value: "Regime", width: 7 },
+        { value: "Trades", width: 7, align: "right" },
+        { value: "Trade%", width: 7, align: "right" },
+        { value: "Win%", width: 7, align: "right" },
+        { value: "PF", width: 6, align: "right" },
+        { value: "NetPnL%", width: 9, align: "right" },
+        { value: "AvgPnL%", width: 9, align: "right" },
+        { value: "Conf", width: 7, align: "right" }
+      ])
+    );
+    for (const rowData of rows) {
+      console.log(
+        formatTableRow([
+          { value: rowData.regime, width: 7 },
+          { value: fmtCount(rowData.trades, 4), width: 7, align: "right" },
+          { value: fmtNum(rowData.tradePct, 2), width: 7, align: "right" },
+          { value: fmtNum(rowData.winRatePct, 2), width: 7, align: "right" },
+          { value: fmtNum(rowData.profitFactor, 2), width: 6, align: "right" },
+          { value: fmtSigned(rowData.netPnl, 4), width: 9, align: "right" },
+          { value: fmtSigned(rowData.avgPnl, 4), width: 9, align: "right" },
+          { value: fmtNum(rowData.avgEntryConfidence, 4), width: 7, align: "right" }
+        ])
+      );
     }
   }
 

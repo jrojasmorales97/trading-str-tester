@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { runBacktest } from "../../../src/interfaces/cli/commands/backtest.js";
 import type { IMarketDataProvider } from "../../../src/application/ports/IMarketDataProvider.js";
@@ -196,7 +196,48 @@ describe("CLI backtest", () => {
     const csv = await readFile(outputPath, "utf-8");
     const [headerLine] = csv.split("\n");
     expect(headerLine).toBe(
-      "tradeId,side,entryTime,exitTime,entryPrice,exitPrice,netPnlPct,grossPnlPct,feesPaid,entryFeeRate,exitFeeRate,exitReason,barsHeld,setupType,htfDistPct,htfAdx,mtfRsi,mtfBodyPct,ltfAtrPct,upperWickPct,nearRecentHighPct,antiPump,shortLimit,orderWaitBars,touchedLimit,filled,mfePct,maePct,signalTimestamp,orderCreatedTimestamp,entryTimestamp"
+      "tradeId,side,entryTime,exitTime,entryPrice,exitPrice,netPnlPct,grossPnlPct,feesPaid,entryFeeRate,exitFeeRate,exitReason,barsHeld,setupType,htfDistPct,htfAdx,mtfRsi,mtfBodyPct,ltfAtrPct,upperWickPct,nearRecentHighPct,antiPump,shortLimit,orderWaitBars,touchedLimit,filled,mfePct,maePct,signalTimestamp,orderCreatedTimestamp,entryTimestamp,entry_hmm_regime,entry_hmm_confidence,entry_hmm_timeframe,entry_hmm_probabilities,exit_hmm_regime,exit_hmm_confidence,exit_hmm_timeframe,exit_hmm_probabilities"
     );
+  });
+
+  it("exporta campos hmm cuando se proporciona regime file", async () => {
+    const outputPath = resolve(
+      process.cwd(),
+      "reports",
+      `test-trades-hmm-${Date.now()}.csv`
+    );
+    const hmmPath = resolve(
+      process.cwd(),
+      "reports",
+      `test-hmm-${Date.now()}.csv`
+    );
+    generatedTradeFiles.push(outputPath, hmmPath);
+    await writeFile(
+      hmmPath,
+      "timestamp,regime,confidence\n2024-01-01T00:00:00.000Z,0,0.9\n",
+      "utf-8"
+    );
+
+    await runBacktest(
+      {
+        symbol: "BTC-USD",
+        period: "6mo",
+        interval: "1d",
+        strategy: "sma-crossover",
+        shortWindow: 10,
+        longWindow: 30,
+        exportTrades: outputPath,
+        hmmRegimeFile: hmmPath,
+        hmmTimeframe: "15m"
+      },
+      {
+        marketDataProvider: fakeProvider,
+        strategyFactory: fakeStrategyFactory
+      }
+    );
+
+    const csv = await readFile(outputPath, "utf-8");
+    const lines = csv.split("\n");
+    expect(lines[1]).toContain(",0,0.9,15m,");
   });
 });

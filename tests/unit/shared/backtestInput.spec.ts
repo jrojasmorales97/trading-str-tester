@@ -157,4 +157,26 @@ describe("BacktestRequestSchema", () => {
       })
     ).toThrow();
   });
+
+  it("acepta configuracion hmm valida", () => {
+    const result = BacktestRequestSchema.parse({
+      ...validBase,
+      hmmRegimeFile: "./regimes.csv",
+      hmmTimeframe: "15m",
+      hmmExploration: true,
+      hmmAllowedRegimes: [0, 2],
+      hmmMinimumRegimeConfidence: 0.65
+    });
+
+    expect(result.hmmAllowedRegimes).toEqual([0, 2]);
+  });
+
+  it("rechaza hmmMinimumRegimeConfidence fuera de rango", () => {
+    expect(() =>
+      BacktestRequestSchema.parse({
+        ...validBase,
+        hmmMinimumRegimeConfidence: 1.5
+      })
+    ).toThrow();
+  });
 });
